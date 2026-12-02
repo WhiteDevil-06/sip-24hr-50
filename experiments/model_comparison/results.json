@@ -1,0 +1,290 @@
+{
+  "dataset": {
+    "train_windows_total": 130376,
+    "train_windows_strided": 32594,
+    "val_windows": 33716,
+    "test_windows": 52014,
+    "features": [
+      "SM_50cm",
+      "SM_5cm",
+      "Temp_50cm",
+      "Temp_5cm",
+      "Precipitation"
+    ],
+    "window_size": 96,
+    "horizon_steps": 96
+  },
+  "models": {
+    "persistence": {
+      "display_name": "Naive Persistence",
+      "params_or_complexity": "0 params (y_hat = y_t)",
+      "train_time_sec": 0.0,
+      "batch_infer_time_ms": 3.79,
+      "single_infer_latency_ms": 0.001,
+      "test_metrics": {
+        "mae": 0.6949,
+        "rmse": 1.4206,
+        "r2": 0.8303
+      },
+      "decision_metrics": {
+        "threshold_vwc": 18.0,
+        "tp": 35979,
+        "fp_false_alerts": 2618,
+        "tn": 10886,
+        "fn_missed_irrigation": 2531,
+        "precision": 0.9322,
+        "recall": 0.9343,
+        "f1_score": 0.9332,
+        "decision_accuracy": 0.901,
+        "onset_crossings_total": 2531,
+        "onset_crossings_caught": 0,
+        "onset_crossing_recall": 0.0,
+        "safe_false_alerts": 0,
+        "safe_total": 10886
+      },
+      "regime_metrics": {
+        "rainfall_events": {
+          "mae": 0.7905,
+          "rmse": 1.7278,
+          "r2": 0.5815,
+          "n_samples": 19281
+        },
+        "rapid_transitions": {
+          "mae": 2.5754,
+          "rmse": 3.4296,
+          "r2": 0.2296,
+          "n_samples": 8261
+        },
+        "steady_dry": {
+          "mae": 0.3281,
+          "rmse": 0.4081,
+          "r2": 0.9853,
+          "n_samples": 28153
+        }
+      }
+    },
+    "lstm": {
+      "display_name": "Multivariate LSTM",
+      "params_or_complexity": "53,569 trainable params (2-layer, h=64)",
+      "param_count": 53569,
+      "train_time_sec": null,
+      "train_note": "Pre-trained reference checkpoint (models/best_model.pt, 8 epochs max, stride=4)",
+      "batch_infer_time_ms": 13867.44,
+      "single_infer_latency_ms": 1.5005,
+      "test_metrics": {
+        "mae": 0.7271,
+        "rmse": 1.2798,
+        "r2": 0.8623
+      },
+      "decision_metrics": {
+        "threshold_vwc": 18.0,
+        "tp": 36235,
+        "fp_false_alerts": 2419,
+        "tn": 11085,
+        "fn_missed_irrigation": 2275,
+        "precision": 0.9374,
+        "recall": 0.9409,
+        "f1_score": 0.9392,
+        "decision_accuracy": 0.9098,
+        "onset_crossings_total": 2531,
+        "onset_crossings_caught": 936,
+        "onset_crossing_recall": 0.3698,
+        "safe_false_alerts": 374,
+        "safe_total": 10886
+      },
+      "regime_metrics": {
+        "rainfall_events": {
+          "mae": 0.7565,
+          "rmse": 1.5153,
+          "r2": 0.6782,
+          "n_samples": 19281
+        },
+        "rapid_transitions": {
+          "mae": 1.9811,
+          "rmse": 2.9063,
+          "r2": 0.4467,
+          "n_samples": 8261
+        },
+        "steady_dry": {
+          "mae": 0.5173,
+          "rmse": 0.6137,
+          "r2": 0.9668,
+          "n_samples": 28153
+        }
+      }
+    },
+    "gru": {
+      "display_name": "Multivariate GRU",
+      "selected_config": {
+        "name": "gru_h64_lr1e-3",
+        "hidden_size": 64,
+        "lr": 0.001
+      },
+      "params_or_complexity": "40,705 trainable params (2-layer, h=64)",
+      "param_count": 40705,
+      "train_time_sec": 27714.45,
+      "batch_infer_time_ms": 16957.35,
+      "single_infer_latency_ms": 9.9214,
+      "val_rmse": 1.5756,
+      "test_metrics": {
+        "mae": 0.7152,
+        "rmse": 1.3488,
+        "r2": 0.847
+      },
+      "decision_metrics": {
+        "threshold_vwc": 18.0,
+        "tp": 38227,
+        "fp_false_alerts": 5478,
+        "tn": 8026,
+        "fn_missed_irrigation": 283,
+        "precision": 0.8747,
+        "recall": 0.9927,
+        "f1_score": 0.9299,
+        "decision_accuracy": 0.8892,
+        "onset_crossings_total": 2531,
+        "onset_crossings_caught": 2257,
+        "onset_crossing_recall": 0.8917,
+        "safe_false_alerts": 2964,
+        "safe_total": 10886
+      },
+      "regime_metrics": {
+        "rainfall_events": {
+          "mae": 0.9036,
+          "rmse": 1.6652,
+          "r2": 0.6114,
+          "n_samples": 19281
+        },
+        "rapid_transitions": {
+          "mae": 2.1285,
+          "rmse": 3.1008,
+          "r2": 0.3702,
+          "n_samples": 8261
+        },
+        "steady_dry": {
+          "mae": 0.3812,
+          "rmse": 0.4935,
+          "r2": 0.9785,
+          "n_samples": 28153
+        }
+      }
+    },
+    "xgboost": {
+      "display_name": "Multivariate XGBoost",
+      "selected_config": {
+        "name": "xgb_d4_lr0.05",
+        "max_depth": 4,
+        "learning_rate": 0.05,
+        "best_iteration": 73
+      },
+      "params_or_complexity": "73 trees (max_depth=4, 81 features)",
+      "n_features_engineered": 81,
+      "train_time_sec": 18.14,
+      "batch_infer_time_ms": 56.17,
+      "single_infer_latency_ms": 4.7123,
+      "val_rmse": 1.5436,
+      "test_metrics": {
+        "mae": 0.8505,
+        "rmse": 1.4984,
+        "r2": 0.8112
+      },
+      "decision_metrics": {
+        "threshold_vwc": 18.0,
+        "tp": 35650,
+        "fp_false_alerts": 3280,
+        "tn": 10224,
+        "fn_missed_irrigation": 2860,
+        "precision": 0.9157,
+        "recall": 0.9257,
+        "f1_score": 0.9207,
+        "decision_accuracy": 0.882,
+        "onset_crossings_total": 2531,
+        "onset_crossings_caught": 1841,
+        "onset_crossing_recall": 0.7274,
+        "safe_false_alerts": 1571,
+        "safe_total": 10886
+      },
+      "regime_metrics": {
+        "rainfall_events": {
+          "mae": 0.9969,
+          "rmse": 1.669,
+          "r2": 0.6095,
+          "n_samples": 19281
+        },
+        "rapid_transitions": {
+          "mae": 1.8618,
+          "rmse": 2.8102,
+          "r2": 0.4827,
+          "n_samples": 8261
+        },
+        "steady_dry": {
+          "mae": 0.5632,
+          "rmse": 1.0094,
+          "r2": 0.9102,
+          "n_samples": 28153
+        }
+      },
+      "top_15_features": [
+        {
+          "feature": "SM_50cm_lag_1",
+          "importance": 0.23075
+        },
+        {
+          "feature": "SM_50cm_lag_0",
+          "importance": 0.17141
+        },
+        {
+          "feature": "SM_50cm_min_6h",
+          "importance": 0.16218
+        },
+        {
+          "feature": "SM_50cm_min_12h",
+          "importance": 0.15383
+        },
+        {
+          "feature": "SM_50cm_mean_6h",
+          "importance": 0.06884
+        },
+        {
+          "feature": "SM_50cm_lag_4",
+          "importance": 0.04902
+        },
+        {
+          "feature": "SM_50cm_max_6h",
+          "importance": 0.03211
+        },
+        {
+          "feature": "SM_50cm_min_24h",
+          "importance": 0.01907
+        },
+        {
+          "feature": "SM_50cm_max_12h",
+          "importance": 0.01419
+        },
+        {
+          "feature": "SM_50cm_max_24h",
+          "importance": 0.01286
+        },
+        {
+          "feature": "SM_50cm_mean_12h",
+          "importance": 0.00755
+        },
+        {
+          "feature": "SM_50cm_lag_8",
+          "importance": 0.00728
+        },
+        {
+          "feature": "SM_50cm_mean_24h",
+          "importance": 0.00623
+        },
+        {
+          "feature": "Temp_grad_mean_24h",
+          "importance": 0.00292
+        },
+        {
+          "feature": "SM_5cm_lag_0",
+          "importance": 0.00273
+        }
+      ]
+    }
+  }
+}
