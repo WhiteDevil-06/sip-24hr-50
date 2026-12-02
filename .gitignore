@@ -69,3 +69,4 @@ desktop.ini
 *.log
 scratch/
 tmp/
+experiments/*/cache/

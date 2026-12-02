@@ -1,0 +1,471 @@
+{
+  "horizons": [
+    {
+      "label": "1h",
+      "steps": 4,
+      "minutes": 60
+    },
+    {
+      "label": "4h",
+      "steps": 16,
+      "minutes": 240
+    },
+    {
+      "label": "8h",
+      "steps": 32,
+      "minutes": 480
+    },
+    {
+      "label": "12h",
+      "steps": 48,
+      "minutes": 720
+    },
+    {
+      "label": "15h",
+      "steps": 60,
+      "minutes": 900
+    },
+    {
+      "label": "24h",
+      "steps": 96,
+      "minutes": 1440
+    },
+    {
+      "label": "48h",
+      "steps": 192,
+      "minutes": 2880
+    }
+  ],
+  "dataset": {
+    "train_windows_total": 128089,
+    "train_windows_strided": 32023,
+    "val_windows": 33332,
+    "test_windows": 51822
+  },
+  "models": {
+    "persistence": {
+      "display_name": "Naive Persistence",
+      "strategy": "y_hat(t+H) = y(t)",
+      "train_time_sec": 0.0,
+      "batch_infer_time_ms": 3.5,
+      "horizons": {
+        "1h": {
+          "steps": 4,
+          "mae": 0.4112,
+          "rmse": 0.9329,
+          "r2": 0.9269,
+          "decision_accuracy": 0.9419,
+          "precision": 0.9609,
+          "recall": 0.9609,
+          "f1_score": 0.9609,
+          "onset_crossing_recall": 0.0,
+          "onset_crossings_total": 1504,
+          "fp_false_alerts": 1507,
+          "fn_missed_irrigation": 1504
+        },
+        "4h": {
+          "steps": 16,
+          "mae": 0.4987,
+          "rmse": 1.1307,
+          "r2": 0.8927,
+          "decision_accuracy": 0.9304,
+          "precision": 0.953,
+          "recall": 0.9534,
+          "f1_score": 0.9532,
+          "onset_crossing_recall": 0.0,
+          "onset_crossings_total": 1795,
+          "fp_false_alerts": 1810,
+          "fn_missed_irrigation": 1795
+        },
+        "8h": {
+          "steps": 32,
+          "mae": 0.5581,
+          "rmse": 1.224,
+          "r2": 0.8743,
+          "decision_accuracy": 0.9231,
+          "precision": 0.9479,
+          "recall": 0.9486,
+          "f1_score": 0.9483,
+          "onset_crossing_recall": 0.0,
+          "onset_crossings_total": 1977,
+          "fp_false_alerts": 2006,
+          "fn_missed_irrigation": 1977
+        },
+        "12h": {
+          "steps": 48,
+          "mae": 0.6024,
+          "rmse": 1.2854,
+          "r2": 0.8614,
+          "decision_accuracy": 0.9182,
+          "precision": 0.9444,
+          "recall": 0.9455,
+          "f1_score": 0.9449,
+          "onset_crossing_recall": 0.0,
+          "onset_crossings_total": 2096,
+          "fp_false_alerts": 2141,
+          "fn_missed_irrigation": 2096
+        },
+        "15h": {
+          "steps": 60,
+          "mae": 0.6306,
+          "rmse": 1.32,
+          "r2": 0.8538,
+          "decision_accuracy": 0.9146,
+          "precision": 0.9418,
+          "recall": 0.9431,
+          "f1_score": 0.9424,
+          "onset_crossing_recall": 0.0,
+          "onset_crossings_total": 2186,
+          "fp_false_alerts": 2242,
+          "fn_missed_irrigation": 2186
+        },
+        "24h": {
+          "steps": 96,
+          "mae": 0.6958,
+          "rmse": 1.4226,
+          "r2": 0.8302,
+          "decision_accuracy": 0.9008,
+          "precision": 0.932,
+          "recall": 0.9343,
+          "f1_score": 0.9332,
+          "onset_crossing_recall": 0.0,
+          "onset_crossings_total": 2524,
+          "fp_false_alerts": 2616,
+          "fn_missed_irrigation": 2524
+        },
+        "48h": {
+          "steps": 192,
+          "mae": 0.9089,
+          "rmse": 1.651,
+          "r2": 0.7714,
+          "decision_accuracy": 0.864,
+          "precision": 0.9065,
+          "recall": 0.9101,
+          "f1_score": 0.9083,
+          "onset_crossing_recall": 0.0,
+          "onset_crossings_total": 3447,
+          "fp_false_alerts": 3600,
+          "fn_missed_irrigation": 3447
+        }
+      }
+    },
+    "lstm": {
+      "display_name": "Multi-Output LSTM",
+      "strategy": "Shared 2-layer LSTM (h=64) predicting 7 horizons simultaneously",
+      "train_time_sec": 291.55,
+      "batch_infer_time_ms": 11668.87,
+      "horizons": {
+        "1h": {
+          "steps": 4,
+          "mae": 0.391,
+          "rmse": 0.8424,
+          "r2": 0.9404,
+          "decision_accuracy": 0.9426,
+          "precision": 0.938,
+          "recall": 0.988,
+          "f1_score": 0.9624,
+          "onset_crossing_recall": 0.7633,
+          "onset_crossings_total": 1504,
+          "fp_false_alerts": 2512,
+          "fn_missed_irrigation": 461
+        },
+        "4h": {
+          "steps": 16,
+          "mae": 0.6216,
+          "rmse": 1.0765,
+          "r2": 0.9027,
+          "decision_accuracy": 0.9306,
+          "precision": 0.9206,
+          "recall": 0.9921,
+          "f1_score": 0.955,
+          "onset_crossing_recall": 0.8451,
+          "onset_crossings_total": 1795,
+          "fp_false_alerts": 3291,
+          "fn_missed_irrigation": 303
+        },
+        "8h": {
+          "steps": 32,
+          "mae": 0.6907,
+          "rmse": 1.1815,
+          "r2": 0.8829,
+          "decision_accuracy": 0.923,
+          "precision": 0.912,
+          "recall": 0.992,
+          "f1_score": 0.9503,
+          "onset_crossing_recall": 0.8518,
+          "onset_crossings_total": 1977,
+          "fp_false_alerts": 3681,
+          "fn_missed_irrigation": 309
+        },
+        "12h": {
+          "steps": 48,
+          "mae": 1.3319,
+          "rmse": 1.6663,
+          "r2": 0.767,
+          "decision_accuracy": 0.7995,
+          "precision": 0.9777,
+          "recall": 0.7468,
+          "f1_score": 0.8468,
+          "onset_crossing_recall": 0.0754,
+          "onset_crossings_total": 2096,
+          "fp_false_alerts": 654,
+          "fn_missed_irrigation": 9737
+        },
+        "15h": {
+          "steps": 60,
+          "mae": 0.737,
+          "rmse": 1.2151,
+          "r2": 0.8761,
+          "decision_accuracy": 0.9002,
+          "precision": 0.962,
+          "recall": 0.901,
+          "f1_score": 0.9305,
+          "onset_crossing_recall": 0.2411,
+          "onset_crossings_total": 2186,
+          "fp_false_alerts": 1368,
+          "fn_missed_irrigation": 3806
+        },
+        "24h": {
+          "steps": 96,
+          "mae": 0.8113,
+          "rmse": 1.4245,
+          "r2": 0.8298,
+          "decision_accuracy": 0.9095,
+          "precision": 0.9002,
+          "recall": 0.9873,
+          "f1_score": 0.9418,
+          "onset_crossing_recall": 0.8158,
+          "onset_crossings_total": 2524,
+          "fp_false_alerts": 4202,
+          "fn_missed_irrigation": 487
+        },
+        "48h": {
+          "steps": 192,
+          "mae": 1.1761,
+          "rmse": 1.6223,
+          "r2": 0.7793,
+          "decision_accuracy": 0.8145,
+          "precision": 0.9229,
+          "recall": 0.8176,
+          "f1_score": 0.8671,
+          "onset_crossing_recall": 0.1001,
+          "onset_crossings_total": 3447,
+          "fp_false_alerts": 2620,
+          "fn_missed_irrigation": 6994
+        }
+      }
+    },
+    "gru": {
+      "display_name": "Multi-Output GRU",
+      "strategy": "Shared 2-layer GRU (h=64) predicting 7 horizons simultaneously",
+      "train_time_sec": 454.94,
+      "batch_infer_time_ms": 13709.14,
+      "horizons": {
+        "1h": {
+          "steps": 4,
+          "mae": 0.3762,
+          "rmse": 0.8172,
+          "r2": 0.9439,
+          "decision_accuracy": 0.9455,
+          "precision": 0.947,
+          "recall": 0.9817,
+          "f1_score": 0.964,
+          "onset_crossing_recall": 0.6782,
+          "onset_crossings_total": 1504,
+          "fp_false_alerts": 2117,
+          "fn_missed_irrigation": 706
+        },
+        "4h": {
+          "steps": 16,
+          "mae": 0.7014,
+          "rmse": 1.1091,
+          "r2": 0.8968,
+          "decision_accuracy": 0.9054,
+          "precision": 0.8899,
+          "recall": 0.9958,
+          "f1_score": 0.9399,
+          "onset_crossing_recall": 0.9136,
+          "onset_crossings_total": 1795,
+          "fp_false_alerts": 4743,
+          "fn_missed_irrigation": 161
+        },
+        "8h": {
+          "steps": 32,
+          "mae": 0.779,
+          "rmse": 1.1831,
+          "r2": 0.8825,
+          "decision_accuracy": 0.8823,
+          "precision": 0.9754,
+          "recall": 0.8633,
+          "f1_score": 0.9159,
+          "onset_crossing_recall": 0.1689,
+          "onset_crossings_total": 1977,
+          "fp_false_alerts": 839,
+          "fn_missed_irrigation": 5260
+        },
+        "12h": {
+          "steps": 48,
+          "mae": 0.8471,
+          "rmse": 1.3133,
+          "r2": 0.8553,
+          "decision_accuracy": 0.8872,
+          "precision": 0.8702,
+          "recall": 0.9965,
+          "f1_score": 0.9291,
+          "onset_crossing_recall": 0.9365,
+          "onset_crossings_total": 2096,
+          "fp_false_alerts": 5714,
+          "fn_missed_irrigation": 134
+        },
+        "15h": {
+          "steps": 60,
+          "mae": 0.683,
+          "rmse": 1.1873,
+          "r2": 0.8817,
+          "decision_accuracy": 0.9099,
+          "precision": 0.9565,
+          "recall": 0.9204,
+          "f1_score": 0.9381,
+          "onset_crossing_recall": 0.285,
+          "onset_crossings_total": 2186,
+          "fp_false_alerts": 1610,
+          "fn_missed_irrigation": 3061
+        },
+        "24h": {
+          "steps": 96,
+          "mae": 0.6103,
+          "rmse": 1.2689,
+          "r2": 0.8649,
+          "decision_accuracy": 0.9139,
+          "precision": 0.911,
+          "recall": 0.9795,
+          "f1_score": 0.944,
+          "onset_crossing_recall": 0.7092,
+          "onset_crossings_total": 2524,
+          "fp_false_alerts": 3675,
+          "fn_missed_irrigation": 786
+        },
+        "48h": {
+          "steps": 192,
+          "mae": 0.9067,
+          "rmse": 1.5874,
+          "r2": 0.7887,
+          "decision_accuracy": 0.8683,
+          "precision": 0.8561,
+          "recall": 0.9882,
+          "f1_score": 0.9174,
+          "onset_crossing_recall": 0.8703,
+          "onset_crossings_total": 3447,
+          "fp_false_alerts": 6371,
+          "fn_missed_irrigation": 452
+        }
+      }
+    },
+    "xgboost": {
+      "display_name": "Direct XGBoost (7 models)",
+      "strategy": "7 separate horizon-specific XGBRegressor models (max_depth=4, 81 lag/hydro features)",
+      "train_time_sec": 15.98,
+      "batch_infer_time_ms": 270.37,
+      "horizons": {
+        "1h": {
+          "steps": 4,
+          "mae": 0.3832,
+          "rmse": 0.8046,
+          "r2": 0.9457,
+          "decision_accuracy": 0.945,
+          "precision": 0.9632,
+          "recall": 0.9627,
+          "f1_score": 0.963,
+          "onset_crossing_recall": 0.2892,
+          "onset_crossings_total": 1504,
+          "fp_false_alerts": 1414,
+          "fn_missed_irrigation": 1437
+        },
+        "4h": {
+          "steps": 16,
+          "mae": 0.4726,
+          "rmse": 0.9664,
+          "r2": 0.9216,
+          "decision_accuracy": 0.9335,
+          "precision": 0.9529,
+          "recall": 0.9578,
+          "f1_score": 0.9553,
+          "onset_crossing_recall": 0.3894,
+          "onset_crossings_total": 1795,
+          "fp_false_alerts": 1823,
+          "fn_missed_irrigation": 1625
+        },
+        "8h": {
+          "steps": 32,
+          "mae": 0.6054,
+          "rmse": 1.1093,
+          "r2": 0.8967,
+          "decision_accuracy": 0.9213,
+          "precision": 0.9447,
+          "recall": 0.9495,
+          "f1_score": 0.9471,
+          "onset_crossing_recall": 0.4335,
+          "onset_crossings_total": 1977,
+          "fp_false_alerts": 2137,
+          "fn_missed_irrigation": 1943
+        },
+        "12h": {
+          "steps": 48,
+          "mae": 0.6803,
+          "rmse": 1.2319,
+          "r2": 0.8727,
+          "decision_accuracy": 0.908,
+          "precision": 0.9313,
+          "recall": 0.9457,
+          "f1_score": 0.9385,
+          "onset_crossing_recall": 0.5768,
+          "onset_crossings_total": 2096,
+          "fp_false_alerts": 2682,
+          "fn_missed_irrigation": 2087
+        },
+        "15h": {
+          "steps": 60,
+          "mae": 0.7461,
+          "rmse": 1.2919,
+          "r2": 0.86,
+          "decision_accuracy": 0.9036,
+          "precision": 0.9302,
+          "recall": 0.9406,
+          "f1_score": 0.9354,
+          "onset_crossing_recall": 0.6029,
+          "onset_crossings_total": 2186,
+          "fp_false_alerts": 2713,
+          "fn_missed_irrigation": 2282
+        },
+        "24h": {
+          "steps": 96,
+          "mae": 0.924,
+          "rmse": 1.5547,
+          "r2": 0.7972,
+          "decision_accuracy": 0.8866,
+          "precision": 0.9182,
+          "recall": 0.9298,
+          "f1_score": 0.924,
+          "onset_crossing_recall": 0.6834,
+          "onset_crossings_total": 2524,
+          "fp_false_alerts": 3181,
+          "fn_missed_irrigation": 2697
+        },
+        "48h": {
+          "steps": 192,
+          "mae": 1.1818,
+          "rmse": 1.7317,
+          "r2": 0.7486,
+          "decision_accuracy": 0.839,
+          "precision": 0.905,
+          "recall": 0.8741,
+          "f1_score": 0.8893,
+          "onset_crossing_recall": 0.6519,
+          "onset_crossings_total": 3447,
+          "fp_false_alerts": 3517,
+          "fn_missed_irrigation": 4826
+        }
+      }
+    }
+  }
+}
