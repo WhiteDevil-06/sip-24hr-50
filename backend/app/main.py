@@ -35,6 +35,10 @@ from app.model_loader import (
     load_artifacts,
     load_error,
 )
+from app.rolling import (
+    advance_rolling_window,
+    execute_frozen_inference,
+)
 from app.schemas import (
     ForecastApiResponse,
     HealthResponse,
@@ -45,6 +49,11 @@ from app.schemas import (
     Observation,
     PredictRequest,
     PredictResponse,
+    RollingEpisodeDetail,
+    RollingEpisodeSummary,
+    RollingStepRecord,
+    RollingStepRequest,
+    RollingStepResponse,
 )
 
 # ---------------------------------------------------------------------------
@@ -227,6 +236,105 @@ def get_historical_sample(sample_id: str) -> HistoricalSampleDetail:
             detail=f"Historical sample '{sample_id}' not found. Available IDs: {[s['id'] for s in samples]}",
         )
     return HistoricalSampleDetail(**match)
+
+
+# ---------------------------------------------------------------------------
+# Rolling Inference Endpoints (Phase 5)
+# ---------------------------------------------------------------------------
+
+ROLLING_EPISODES_FILE = Path(__file__).resolve().parent.parent.parent / "data" / "rolling_episodes.json"
+_rolling_episodes_cache: List[dict] | None = None
+
+
+def get_rolling_episodes() -> List[dict]:
+    global _rolling_episodes_cache
+    if _rolling_episodes_cache is None:
+        if ROLLING_EPISODES_FILE.exists():
+            with open(ROLLING_EPISODES_FILE, "r", encoding="utf-8") as f:
+                _rolling_episodes_cache = json.load(f)
+        else:
+            _rolling_episodes_cache = []
+    return _rolling_episodes_cache
+
+
+@app.get("/api/v1/rolling-episodes", response_model=List[RollingEpisodeSummary], tags=["rolling"])
+def list_rolling_episodes() -> List[RollingEpisodeSummary]:
+    """List curated 48h contiguous historical episodes for rolling inference replay."""
+    eps = get_rolling_episodes()
+    return [
+        RollingEpisodeSummary(
+            id=ep["id"],
+            title=ep["title"],
+            badge=ep["badge"],
+            description=ep["description"],
+            start_timestamp=ep["start_timestamp"],
+            end_timestamp=ep["end_timestamp"],
+            total_observable_steps=ep["total_observable_steps"],
+        )
+        for ep in eps
+    ]
+
+
+@app.get("/api/v1/rolling-episodes/{episode_id}", response_model=RollingEpisodeDetail, tags=["rolling"])
+def get_rolling_episode(episode_id: str) -> RollingEpisodeDetail:
+    """Retrieve a 192-step historical episode (initial 96 steps + 96 incoming steps)."""
+    eps = get_rolling_episodes()
+    match = next((ep for ep in eps if ep["id"] == episode_id), None)
+    if not match:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Rolling episode '{episode_id}' not found. Available: {[e['id'] for e in eps]}",
+        )
+    return RollingEpisodeDetail(**match)
+
+
+@app.post("/api/v1/predict/rolling-step", response_model=RollingStepResponse, tags=["rolling"])
+def predict_rolling_step(body: RollingStepRequest) -> RollingStepResponse:
+    """
+    Advance a 96-step rolling observation window with newly arrived observations,
+    execute frozen PyTorch inference (no retraining), and preserve prediction history.
+    """
+    if not is_loaded():
+        raise HTTPException(status_code=503, detail=f"Model not initialized: {load_error()}")
+
+    try:
+        updated_ts, updated_feats = advance_rolling_window(
+            current_timestamps=body.current_window.timestamps,
+            current_features=body.current_window.features,
+            new_timestamps=body.new_timestamps,
+            new_features=body.new_features,
+        )
+        updated_req = PredictRequest(timestamps=updated_ts, features=updated_feats)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+    prev_pred = body.previous_history[-1].predicted_sm_50cm if body.previous_history else None
+    step_out = execute_frozen_inference(
+        model=get_model(),
+        timestamps=updated_req.timestamps,
+        features=updated_req.features,
+        scaler_meta=get_scaler_meta(),
+        model_meta=get_model_meta(),
+        previous_predicted_sm=prev_pred,
+    )
+    record = RollingStepRecord(
+        step_index=len(body.previous_history) + 1,
+        input_window_end=step_out["input_window_end"],
+        forecast_timestamp=step_out["forecast_timestamp"],
+        current_sm_50cm=step_out["current_sm_50cm"],
+        predicted_sm_50cm=step_out["predicted_sm_50cm"],
+        predicted_change_24h=step_out["predicted_change_24h"],
+        delta_from_previous_prediction=step_out["delta_from_previous_prediction"],
+        rain_last_window_mm=step_out["rain_last_window_mm"],
+        irrigation_advisory=IrrigationAdvisory(**step_out["irrigation_advisory"]),
+    )
+    return RollingStepResponse(
+        status="success",
+        model_weights_unchanged=True,
+        updated_window=updated_req,
+        latest_prediction=record,
+        history=[*body.previous_history, record],
+    )
 
 
 

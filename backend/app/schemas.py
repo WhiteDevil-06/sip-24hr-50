@@ -166,3 +166,51 @@ class HistoricalSampleDetail(HistoricalSampleSummary):
     timestamps: List[str]
     features: dict[str, List[float]]
 
+
+# ---------------------------------------------------------------------------
+# Rolling Inference Schemas (Phase 5)
+# ---------------------------------------------------------------------------
+
+class RollingEpisodeSummary(BaseModel):
+    id: str
+    title: str
+    badge: str
+    description: str
+    start_timestamp: str
+    end_timestamp: str
+    total_observable_steps: int
+
+
+class RollingEpisodeDetail(RollingEpisodeSummary):
+    timestamps: List[str]
+    features: dict[str, List[float]]
+    ground_truth_future_24h_sm50: List[float]
+
+
+class RollingStepRecord(BaseModel):
+    step_index: int
+    input_window_end: str
+    forecast_timestamp: str
+    current_sm_50cm: float
+    predicted_sm_50cm: float
+    predicted_change_24h: float
+    delta_from_previous_prediction: float | None = None
+    rain_last_window_mm: float
+    irrigation_advisory: IrrigationAdvisory
+
+
+class RollingStepRequest(BaseModel):
+    current_window: PredictRequest
+    new_timestamps: List[str]
+    new_features: dict[str, List[float]]
+    previous_history: List[RollingStepRecord] = []
+
+
+class RollingStepResponse(BaseModel):
+    status: str
+    model_weights_unchanged: bool
+    updated_window: PredictRequest
+    latest_prediction: RollingStepRecord
+    history: List[RollingStepRecord]
+
+
