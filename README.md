@@ -136,7 +136,7 @@ npm run dev
 ### 3. Run Automated Verification Suite
 ```bash
 python -m pytest tests/ -v
-# Runs all 42 unit, ML integrity, API, CORS, and security tests
+# Runs all 63 unit, ML integrity, API, multi-phase research, and E2E workflow tests
 ```
 
 ---

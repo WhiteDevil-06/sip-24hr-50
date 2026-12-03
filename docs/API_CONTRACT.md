@@ -11,10 +11,20 @@
 | Method | Path | Description | Producer | Consumer |
 | :--- | :--- | :--- | :--- | :--- |
 | `GET` | `/health` | Service health status and model load confirmation | Backend (Rahul) | Frontend (Ram Charan) |
-| `POST` | `/api/v1/predict` | 24-hour soil moisture forecast prediction | Backend (Rahul) | Frontend (Ram Charan) |
+| `POST` | `/api/v1/predict` | 24-hour soil moisture forecast prediction (with `config_id` guard) | Backend (Rahul) | Frontend (Ram Charan) |
+| `POST` | `/api/v1/predict/compare-models` | Side-by-side LSTM, GRU, XGBoost, and Persistence forecasts | Backend | Frontend |
+| `POST` | `/api/v1/predict/multi-horizon` | Direct multi-output forecasts (`1h, 4h, 8h, 12h, 15h, 24h, 48h`) | Backend | Frontend |
+| `POST` | `/api/v1/predict/trajectory` | 24-hour hourly trajectory + forecast-window crossing detection | Backend | Frontend |
+| `POST` | `/api/v1/predict/rainfall-scenarios` | Conditional future rainfall scenarios (`0 / 5 / 25 mm / custom`) | Backend | Frontend |
+| `POST` | `/api/v1/predict/rolling-step` | Rolling 96-step FIFO update with frozen weights & history | Backend | Frontend |
+| `GET` | `/api/v1/rolling-episodes` | Catalog of 48h contiguous historical rolling episodes | Backend | Frontend |
+| `GET` | `/api/v1/rolling-episodes/{id}` | Full 192-step sequence for rolling replay | Backend | Frontend |
+| `GET` | `/api/v1/physical-configs` | Supported 5-feature physical setup & unsupported examples | Backend | Frontend |
+| `POST` | `/api/v1/physical-configs/validate` | Explicit sensor/depth/unit/cadence compatibility check | Backend | Frontend |
 | `GET` | `/api/v1/historical-samples` | List of curated historical test samples from 2024 test split | Backend (Rahul) | Frontend (Ram Charan) |
 | `GET` | `/api/v1/historical-samples/{sample_id}` | Full 96-step sequence for a specific historical sample | Backend (Rahul) | Frontend (Ram Charan) |
 | `GET` | `/api/v1/metrics` | Model performance benchmark metrics | Backend (Rahul) | Frontend (Ram Charan) |
+| `GET` | `/api/v1/research-benchmarks` | Empirical JSON benchmark summaries from Phases 1–4 | Backend | Frontend |
 
 ---
 

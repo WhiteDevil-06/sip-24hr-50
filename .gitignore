@@ -43,6 +43,7 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
+*.tsbuildinfo
 
 # Datasets & Large Artifacts (IISc Berambadi dataset must not be committed raw)
 data/raw/*
@@ -69,3 +70,4 @@ desktop.ini
 *.log
 scratch/
 tmp/
+experiments/*/cache/

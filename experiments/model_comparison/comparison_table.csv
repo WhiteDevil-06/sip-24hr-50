@@ -1,0 +1,5 @@
+Model,MAE (% VWC),RMSE (% VWC),R2,Precision,Recall,F1-Score,False Alerts (FP),Missed Irrig (FN),Onset Crossing Recall,Single Latency (ms),Batch 52k Latency (ms)
+Naive Persistence,0.6949,1.4206,0.8303,0.9322,0.9343,0.9332,2618,2531,0.0,0.001,3.79
+Multivariate LSTM,0.7271,1.2798,0.8623,0.9374,0.9409,0.9392,2419,2275,0.3698,1.5005,13867.44
+Multivariate GRU,0.7152,1.3488,0.847,0.8747,0.9927,0.9299,5478,283,0.8917,9.9214,16957.35
+Multivariate XGBoost,0.8505,1.4984,0.8112,0.9157,0.9257,0.9207,3280,2860,0.7274,4.7123,56.17

@@ -18,6 +18,7 @@ STEP_MINUTES = 15
 # ---------------------------------------------------------------------------
 
 class PredictRequest(BaseModel):
+    config_id: str | None = None
     timestamps: List[str]
     features: dict[str, List[float]]
 
@@ -165,4 +166,191 @@ class HistoricalSampleSummary(BaseModel):
 class HistoricalSampleDetail(HistoricalSampleSummary):
     timestamps: List[str]
     features: dict[str, List[float]]
+
+
+# ---------------------------------------------------------------------------
+# Rolling Inference Schemas (Phase 5)
+# ---------------------------------------------------------------------------
+
+class RollingEpisodeSummary(BaseModel):
+    id: str
+    title: str
+    badge: str
+    description: str
+    start_timestamp: str
+    end_timestamp: str
+    total_observable_steps: int
+
+
+class RollingEpisodeDetail(RollingEpisodeSummary):
+    timestamps: List[str]
+    features: dict[str, List[float]]
+    ground_truth_future_24h_sm50: List[float]
+
+
+class RollingStepRecord(BaseModel):
+    step_index: int
+    input_window_end: str
+    forecast_timestamp: str
+    current_sm_50cm: float
+    predicted_sm_50cm: float
+    predicted_change_24h: float
+    delta_from_previous_prediction: float | None = None
+    rain_last_window_mm: float
+    irrigation_advisory: IrrigationAdvisory
+
+
+class RollingStepRequest(BaseModel):
+    current_window: PredictRequest
+    new_timestamps: List[str]
+    new_features: dict[str, List[float]]
+    previous_history: List[RollingStepRecord] = []
+
+
+class RollingStepResponse(BaseModel):
+    status: str
+    model_weights_unchanged: bool
+    updated_window: PredictRequest
+    latest_prediction: RollingStepRecord
+    history: List[RollingStepRecord]
+
+
+# ---------------------------------------------------------------------------
+# Physical Configuration & Compatibility Schemas (Phase 6)
+# ---------------------------------------------------------------------------
+
+class SensorSpec(BaseModel):
+    feature: str
+    role: str = ""
+    depth_cm: int
+    unit: str
+
+
+class PhysicalConfigSpec(BaseModel):
+    config_id: str
+    name: str
+    compatible: bool
+    sampling_interval_minutes: int
+    window_steps: int
+    sensors: List[SensorSpec]
+    notes: str
+
+
+class PhysicalConfigsResponse(BaseModel):
+    supported: PhysicalConfigSpec
+    unsupported_examples: List[PhysicalConfigSpec]
+    adaptation_guidance: str
+
+
+class ValidateConfigRequest(BaseModel):
+    config_id: str | None = None
+    sampling_interval_minutes: int | None = None
+    window_steps: int | None = None
+    sensors: List[SensorSpec] | None = None
+
+
+class ValidateConfigResponse(BaseModel):
+    compatible: bool
+    config_id: str
+    issues: List[str]
+    explanation: str
+    adaptation_guidance: str
+
+
+# ---------------------------------------------------------------------------
+# Phase 7 Unified Research Serving Schemas
+# ---------------------------------------------------------------------------
+
+class ModelComparisonEntry(BaseModel):
+    model_id: str
+    display_name: str
+    predicted_sm_50cm: float
+    predicted_change_24h: float
+    latency_ms: float
+    irrigation_advisory: IrrigationAdvisory
+
+
+class CompareModelsResponse(BaseModel):
+    status: str
+    input_window_end: str
+    forecast_timestamp: str
+    current_sm_50cm: float
+    models: List[ModelComparisonEntry]
+
+
+class MultiHorizonRequest(PredictRequest):
+    arch: str = "gru"
+
+
+class HorizonPredictionEntry(BaseModel):
+    horizon_label: str
+    steps: int
+    horizon_hours: int
+    forecast_timestamp: str
+    predicted_sm_50cm: float
+    predicted_change: float
+    irrigation_advisory: IrrigationAdvisory
+
+
+class MultiHorizonResponse(BaseModel):
+    status: str
+    model_arch: str
+    input_window_end: str
+    current_sm_50cm: float
+    horizons: List[HorizonPredictionEntry]
+
+
+class TrajectoryRequest(PredictRequest):
+    arch: str = "gru"
+
+
+class TrajectoryPoint(BaseModel):
+    hour_offset: int
+    timestamp: str
+    predicted_sm_50cm: float
+
+
+class WindowAnalysisResult(BaseModel):
+    min_predicted_sm: float
+    end_predicted_sm: float
+    threshold_crossed: bool
+    estimated_crossing_hour: float | None = None
+    hours_below_threshold: int
+
+
+class TrajectoryResponse(BaseModel):
+    status: str
+    model_arch: str
+    input_window_end: str
+    current_sm_50cm: float
+    trajectory: List[TrajectoryPoint]
+    window_analysis: WindowAnalysisResult
+    irrigation_advisory: IrrigationAdvisory
+
+
+class RainfallScenarioRequest(PredictRequest):
+    custom_rain_mm: float | None = None
+
+
+class RainfallScenarioOutput(BaseModel):
+    scenario_id: str
+    label: str
+    assumed_rain_mm: float
+    disclaimer: str
+    trajectory: List[TrajectoryPoint]
+    window_analysis: WindowAnalysisResult
+    delta_end_vs_no_rain: float
+    irrigation_advisory: IrrigationAdvisory
+
+
+class RainfallScenariosResponse(BaseModel):
+    status: str
+    model_arch: str
+    input_window_end: str
+    current_sm_50cm: float
+    disclaimer: str
+    scenarios: List[RainfallScenarioOutput]
+
+
+
 

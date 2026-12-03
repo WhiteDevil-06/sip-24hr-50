@@ -1,0 +1,144 @@
+{
+  "train_time_sec": 365.69,
+  "best_val_mse": 0.000565,
+  "test_ablation": {
+    "total_test_windows": 52014,
+    "overall_24h_with_future_rain": {
+      "mae": 0.7993,
+      "rmse": 1.3082,
+      "r2": 0.8561
+    },
+    "future_rain_events_count": 12029,
+    "future_rain_24h_with_rain_covariate": {
+      "mae": 1.0021,
+      "rmse": 1.7539,
+      "r2": 0.6366
+    },
+    "future_rain_24h_zero_rain_baseline": {
+      "mae": 1.4973,
+      "rmse": 2.2967,
+      "r2": 0.3769
+    }
+  },
+  "sample_id": "HIST-005-WINTER",
+  "sample_current_sm_50cm": 15.5,
+  "scenarios": {
+    "no_rain": {
+      "label": "Scenario A: No Future Rainfall (0 mm)",
+      "assumed_rain_mm": 0.0,
+      "disclaimer": "Conditional scenario forecast assuming hypothetical future rainfall, not a guaranteed weather forecast.",
+      "trajectory_hourly": [
+        15.515,
+        14.777,
+        15.144,
+        15.395,
+        14.677,
+        14.34,
+        15.337,
+        14.39,
+        15.562,
+        15.514,
+        15.215,
+        15.251,
+        15.324,
+        15.371,
+        15.387,
+        15.306,
+        14.77,
+        14.559,
+        14.805,
+        14.815,
+        15.341,
+        14.973,
+        15.167,
+        14.745
+      ],
+      "window_analysis": {
+        "min_predicted_sm": 14.34,
+        "end_predicted_sm": 14.745,
+        "threshold_crossed": true,
+        "estimated_crossing_hour": 1.0,
+        "hours_below_threshold": 24
+      },
+      "recommendation": "IRRIGATION_INDICATED"
+    },
+    "light_rain": {
+      "label": "Scenario B: Light Future Rainfall (5 mm)",
+      "assumed_rain_mm": 5.0,
+      "disclaimer": "Conditional scenario forecast assuming hypothetical future rainfall, not a guaranteed weather forecast.",
+      "trajectory_hourly": [
+        16.084,
+        15.342,
+        15.524,
+        16.038,
+        15.391,
+        15.041,
+        15.95,
+        15.007,
+        16.31,
+        16.212,
+        15.965,
+        15.959,
+        15.967,
+        16.03,
+        15.967,
+        15.746,
+        15.522,
+        15.249,
+        15.281,
+        15.595,
+        15.925,
+        15.694,
+        15.81,
+        15.374
+      ],
+      "window_analysis": {
+        "min_predicted_sm": 15.007,
+        "end_predicted_sm": 15.374,
+        "threshold_crossed": true,
+        "estimated_crossing_hour": 1.0,
+        "hours_below_threshold": 24
+      },
+      "recommendation": "IRRIGATION_INDICATED"
+    },
+    "heavy_rain": {
+      "label": "Scenario C: Heavy Future Rainfall (25 mm)",
+      "assumed_rain_mm": 25.0,
+      "disclaimer": "Conditional scenario forecast assuming hypothetical future rainfall, not a guaranteed weather forecast.",
+      "trajectory_hourly": [
+        18.357,
+        17.601,
+        17.045,
+        18.608,
+        18.248,
+        17.844,
+        18.401,
+        17.472,
+        19.301,
+        19.005,
+        18.965,
+        18.791,
+        18.538,
+        18.663,
+        18.289,
+        17.506,
+        18.53,
+        18.007,
+        17.182,
+        18.715,
+        18.262,
+        18.577,
+        18.383,
+        17.892
+      ],
+      "window_analysis": {
+        "min_predicted_sm": 17.045,
+        "end_predicted_sm": 17.892,
+        "threshold_crossed": true,
+        "estimated_crossing_hour": 2.0,
+        "hours_below_threshold": 7
+      },
+      "recommendation": "IRRIGATION_INDICATED"
+    }
+  }
+}
