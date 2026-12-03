@@ -244,22 +244,31 @@ class TestIrrigationThresholds:
         from app.model_loader import get_model_meta
         meta = get_model_meta()
 
-        # 14.5% is between wilting (10.0%) and optimal min (18.0%)
-        adv = build_irrigation_advisory(current_sm=16.0, predicted_sm=14.5, meta=meta)
-        assert adv["recommendation"] == "DEFICIT_ALERT"
-        assert adv["action_required"] is True
-        assert adv["urgency"] == "high"
+        # 14.5% and 15.48% are between wilting (10.0%) and optimal min (18.0%)
+        for pred_val in (14.5, 15.48):
+            adv = build_irrigation_advisory(current_sm=15.2, predicted_sm=pred_val, meta=meta)
+            assert adv["recommendation"] == "DEFICIT_ALERT"
+            assert adv["action_required"] is True
+            assert adv["urgency"] == "high"
+            assert adv["optimal_range_min"] == 18.0
+            assert adv["optimal_range_max"] == 35.0
+            assert "18.0–35.0%" in adv["explanation"]
+            assert "28.0" not in adv["explanation"]
 
     def test_boundary_optimal_moisture(self):
         from app.inference import build_irrigation_advisory
         from app.model_loader import get_model_meta
         meta = get_model_meta()
 
-        # 22.0% is in optimal band (18.0% - 28.0% up to FC 35.0%)
-        adv = build_irrigation_advisory(current_sm=23.0, predicted_sm=22.0, meta=meta)
-        assert adv["recommendation"] == "OPTIMAL_MOISTURE"
-        assert adv["action_required"] is False
-        assert adv["urgency"] == "none"
+        # Both 22.0% and 31.5% fall inside the implemented 18.0%–35.0% optimal band
+        for pred_val in (22.0, 31.5):
+            adv = build_irrigation_advisory(current_sm=23.0, predicted_sm=pred_val, meta=meta)
+            assert adv["recommendation"] == "OPTIMAL_MOISTURE"
+            assert adv["action_required"] is False
+            assert adv["urgency"] == "none"
+            assert adv["optimal_range_max"] == 35.0
+            assert "18.0–35.0%" in adv["explanation"]
+            assert "28.0" not in adv["explanation"]
 
     def test_boundary_excess_moisture(self):
         from app.inference import build_irrigation_advisory

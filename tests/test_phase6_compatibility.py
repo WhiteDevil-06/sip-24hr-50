@@ -69,3 +69,42 @@ def test_predict_rejects_incompatible_physical_config_with_422():
         assert r.status_code == 422
         detail = r.json()["detail"]
         assert "incompatible" in str(detail).lower()
+
+
+def test_rolling_step_enforces_physical_config_and_preserves_config_id():
+    with open("data/rolling_episodes.json", "r", encoding="utf-8") as f:
+        ep = json.load(f)[0]
+
+    base_window = {
+        "timestamps": ep["timestamps"][:96],
+        "features": {k: v[:96] for k, v in ep["features"].items()},
+    }
+    new_timestamps = ep["timestamps"][96:100]
+    new_features = {k: v[96:100] for k, v in ep["features"].items()}
+
+    with TestClient(app) as client:
+        # 1. Unsupported config_id must be rejected with HTTP 422 before inference
+        bad_req = {
+            "current_window": {**base_window, "config_id": "shallow-30cm-hourly"},
+            "new_timestamps": new_timestamps,
+            "new_features": new_features,
+            "previous_history": [],
+        }
+        r_bad = client.post("/api/v1/predict/rolling-step", json=bad_req)
+        assert r_bad.status_code == 422
+        assert "incompatible" in str(r_bad.json()["detail"]).lower()
+
+        # 2. Valid supported config_id must succeed and be preserved on updated_window
+        good_req = {
+            "current_window": {**base_window, "config_id": "iisc-berambadi-5feat-15min"},
+            "new_timestamps": new_timestamps,
+            "new_features": new_features,
+            "previous_history": [],
+        }
+        r_ok = client.post("/api/v1/predict/rolling-step", json=good_req)
+        assert r_ok.status_code == 200
+        body = r_ok.json()
+        assert body["status"] == "success"
+        assert body["model_weights_unchanged"] is True
+        assert body["updated_window"]["config_id"] == "iisc-berambadi-5feat-15min"
+        assert len(body["updated_window"]["timestamps"]) == 96

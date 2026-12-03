@@ -14,6 +14,7 @@ Repeated inference updates forecasts as new environmental observations arrive **
 - **Frozen Model Execution (`execute_frozen_inference`):** Runs `torch.no_grad()` forward passes on the existing `models/best_model.pt` (`SoilMoistureLSTM`), computes `delta_from_previous_prediction`, generates updated irrigation advisories, and appends each result to a preserved `history` array.
 - **Cryptographic Proof of Zero Retraining:** SHA-256 hash of all `SoilMoistureLSTM` `state_dict` tensors before and after 30+ rolling inference steps remained identical:
   `91e7c676f94994d0b08a1e6478381a0b1de696f38c687d957a61d17fc1350199`.
+- **Scope Disclosure (Historical Replay & Simulated Streams Only):** Phase 5 rolling inference operates strictly on archived historical test-split episodes (`data/rolling_episodes.json` from `2024_V1.csv`) and mathematically synthesized incoming observation batches (`generate_simulated_incoming_observations`). No live field telemetry, physical IoT probes, or hardware pump controllers are connected.
 
 ---
 

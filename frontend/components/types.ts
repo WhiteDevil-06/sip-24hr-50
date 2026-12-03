@@ -4,13 +4,12 @@ import type {
 } from "../lib/api";
 
 export type NavPage =
-  | "Simulation & Inference"
-  | "Scenario Comparison"
-  | "Research Evaluation"
-  | "Irrigation Guidance"
-  | "Scenario Data";
+  | "Dashboard"
+  | "Model Comparison"
+  | "Data & Configuration";
 
-export type InputMode = "simulation" | "historical" | "rolling";
+export type DashboardMode = "simulation" | "live";
+export type SimulationSource = "historical" | "synthetic";
 export type ScenarioKey = "drought" | "storm" | "drying" | "custom";
 export type ModelChoice = "lstm" | "gru" | "xgboost" | "persistence";
 export type HorizonChoice = "1h" | "4h" | "8h" | "12h" | "15h" | "24h" | "48h";
