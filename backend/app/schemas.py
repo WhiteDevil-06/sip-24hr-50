@@ -18,6 +18,7 @@ STEP_MINUTES = 15
 # ---------------------------------------------------------------------------
 
 class PredictRequest(BaseModel):
+    config_id: str | None = None
     timestamps: List[str]
     features: dict[str, List[float]]
 
@@ -212,5 +213,48 @@ class RollingStepResponse(BaseModel):
     updated_window: PredictRequest
     latest_prediction: RollingStepRecord
     history: List[RollingStepRecord]
+
+
+# ---------------------------------------------------------------------------
+# Physical Configuration & Compatibility Schemas (Phase 6)
+# ---------------------------------------------------------------------------
+
+class SensorSpec(BaseModel):
+    feature: str
+    role: str = ""
+    depth_cm: int
+    unit: str
+
+
+class PhysicalConfigSpec(BaseModel):
+    config_id: str
+    name: str
+    compatible: bool
+    sampling_interval_minutes: int
+    window_steps: int
+    sensors: List[SensorSpec]
+    notes: str
+
+
+class PhysicalConfigsResponse(BaseModel):
+    supported: PhysicalConfigSpec
+    unsupported_examples: List[PhysicalConfigSpec]
+    adaptation_guidance: str
+
+
+class ValidateConfigRequest(BaseModel):
+    config_id: str | None = None
+    sampling_interval_minutes: int | None = None
+    window_steps: int | None = None
+    sensors: List[SensorSpec] | None = None
+
+
+class ValidateConfigResponse(BaseModel):
+    compatible: bool
+    config_id: str
+    issues: List[str]
+    explanation: str
+    adaptation_guidance: str
+
 
 

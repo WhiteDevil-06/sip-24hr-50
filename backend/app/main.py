@@ -22,6 +22,12 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.compatibility import (
+    ADAPTATION_GUIDANCE,
+    REFERENCE_UNSUPPORTED_CONFIGS,
+    SUPPORTED_CONFIG_SPEC,
+    validate_physical_configuration,
+)
 from app.inference import (
     build_irrigation_advisory,
     inverse_scale_target,
@@ -47,6 +53,8 @@ from app.schemas import (
     IrrigationAdvisory,
     MetricsResponse,
     Observation,
+    PhysicalConfigSpec,
+    PhysicalConfigsResponse,
     PredictRequest,
     PredictResponse,
     RollingEpisodeDetail,
@@ -54,6 +62,8 @@ from app.schemas import (
     RollingStepRecord,
     RollingStepRequest,
     RollingStepResponse,
+    ValidateConfigRequest,
+    ValidateConfigResponse,
 )
 
 # ---------------------------------------------------------------------------
@@ -139,6 +149,14 @@ def predict(body: PredictRequest) -> PredictResponse:
             status_code=503,
             detail=f"Model not initialized. Startup error: {load_error()}",
         )
+
+    if body.config_id is not None:
+        compat = validate_physical_configuration(config_id=body.config_id)
+        if not compat["compatible"]:
+            raise HTTPException(
+                status_code=422,
+                detail=f"{compat['explanation']} {compat['adaptation_guidance']}",
+            )
 
     scaler = get_scaler_meta()
     model_meta = get_model_meta()
@@ -335,6 +353,38 @@ def predict_rolling_step(body: RollingStepRequest) -> RollingStepResponse:
         latest_prediction=record,
         history=[*body.previous_history, record],
     )
+
+
+# ---------------------------------------------------------------------------
+# Physical Configuration & Compatibility Endpoints (Phase 6)
+# ---------------------------------------------------------------------------
+
+@app.get("/api/v1/physical-configs", response_model=PhysicalConfigsResponse, tags=["compatibility"])
+def list_physical_configs() -> PhysicalConfigsResponse:
+    """
+    Return the supported 5-feature physical setup, illustrative unsupported setups,
+    and model adaptation guidance.
+    """
+    return PhysicalConfigsResponse(
+        supported=PhysicalConfigSpec(**SUPPORTED_CONFIG_SPEC),
+        unsupported_examples=[PhysicalConfigSpec(**c) for c in REFERENCE_UNSUPPORTED_CONFIGS],
+        adaptation_guidance=ADAPTATION_GUIDANCE,
+    )
+
+
+@app.post("/api/v1/physical-configs/validate", response_model=ValidateConfigResponse, tags=["compatibility"])
+def validate_physical_config(body: ValidateConfigRequest) -> ValidateConfigResponse:
+    """
+    Explicitly validate whether a sensor configuration matches the trained SoilCast model.
+    """
+    sensors_dict = [s.model_dump() for s in body.sensors] if body.sensors is not None else None
+    result = validate_physical_configuration(
+        config_id=body.config_id,
+        sampling_interval_minutes=body.sampling_interval_minutes,
+        window_steps=body.window_steps,
+        sensors=sensors_dict,
+    )
+    return ValidateConfigResponse(**result)
 
 
 
