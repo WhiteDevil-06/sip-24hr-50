@@ -794,12 +794,22 @@ button:focus-visible, input:focus-visible, select:focus-visible {
   font-weight: 800;
 }
 
-/* Mode Switcher: Custom Simulation vs Historical Replay */
+/* Mode Switcher: Custom Simulation vs Historical Replay vs Rolling Simulation */
 .mode-switcher {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 12px;
   margin-top: 14px;
+}
+
+.mode-switcher.three-col {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+@media (max-width: 1024px) {
+  .mode-switcher.three-col {
+    grid-template-columns: 1fr;
+  }
 }
 
 .mode-btn {

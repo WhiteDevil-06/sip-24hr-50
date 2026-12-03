@@ -257,4 +257,100 @@ class ValidateConfigResponse(BaseModel):
     adaptation_guidance: str
 
 
+# ---------------------------------------------------------------------------
+# Phase 7 Unified Research Serving Schemas
+# ---------------------------------------------------------------------------
+
+class ModelComparisonEntry(BaseModel):
+    model_id: str
+    display_name: str
+    predicted_sm_50cm: float
+    predicted_change_24h: float
+    latency_ms: float
+    irrigation_advisory: IrrigationAdvisory
+
+
+class CompareModelsResponse(BaseModel):
+    status: str
+    input_window_end: str
+    forecast_timestamp: str
+    current_sm_50cm: float
+    models: List[ModelComparisonEntry]
+
+
+class MultiHorizonRequest(PredictRequest):
+    arch: str = "gru"
+
+
+class HorizonPredictionEntry(BaseModel):
+    horizon_label: str
+    steps: int
+    horizon_hours: int
+    forecast_timestamp: str
+    predicted_sm_50cm: float
+    predicted_change: float
+    irrigation_advisory: IrrigationAdvisory
+
+
+class MultiHorizonResponse(BaseModel):
+    status: str
+    model_arch: str
+    input_window_end: str
+    current_sm_50cm: float
+    horizons: List[HorizonPredictionEntry]
+
+
+class TrajectoryRequest(PredictRequest):
+    arch: str = "gru"
+
+
+class TrajectoryPoint(BaseModel):
+    hour_offset: int
+    timestamp: str
+    predicted_sm_50cm: float
+
+
+class WindowAnalysisResult(BaseModel):
+    min_predicted_sm: float
+    end_predicted_sm: float
+    threshold_crossed: bool
+    estimated_crossing_hour: float | None = None
+    hours_below_threshold: int
+
+
+class TrajectoryResponse(BaseModel):
+    status: str
+    model_arch: str
+    input_window_end: str
+    current_sm_50cm: float
+    trajectory: List[TrajectoryPoint]
+    window_analysis: WindowAnalysisResult
+    irrigation_advisory: IrrigationAdvisory
+
+
+class RainfallScenarioRequest(PredictRequest):
+    custom_rain_mm: float | None = None
+
+
+class RainfallScenarioOutput(BaseModel):
+    scenario_id: str
+    label: str
+    assumed_rain_mm: float
+    disclaimer: str
+    trajectory: List[TrajectoryPoint]
+    window_analysis: WindowAnalysisResult
+    delta_end_vs_no_rain: float
+    irrigation_advisory: IrrigationAdvisory
+
+
+class RainfallScenariosResponse(BaseModel):
+    status: str
+    model_arch: str
+    input_window_end: str
+    current_sm_50cm: float
+    disclaimer: str
+    scenarios: List[RainfallScenarioOutput]
+
+
+
 
