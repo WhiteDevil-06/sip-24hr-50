@@ -43,6 +43,8 @@ interface Props {
   setCustomSM5: (v: number) => void;
   customT50: number;
   setCustomT50: (v: number) => void;
+  customT5: number;
+  setCustomT5: (v: number) => void;
   customRain: number;
   setCustomRain: (v: number) => void;
   onApplyPresetToSliders: (sc: ScenarioKey) => void;
@@ -69,6 +71,8 @@ export default function DataConfigView({
   setCustomSM5,
   customT50,
   setCustomT50,
+  customT5,
+  setCustomT5,
   customRain,
   setCustomRain,
   onApplyPresetToSliders,
@@ -115,6 +119,19 @@ export default function DataConfigView({
     return allRows.slice(start, start + PAGE_SIZE);
   }, [allRows, tablePage]);
 
+  const windowStats = useMemo(() => {
+    if (!currentInput || currentInput.features.SM_50cm.length === 0) return null;
+    const sm50 = currentInput.features.SM_50cm;
+    const t50 = currentInput.features.Temp_50cm;
+    const prec = currentInput.features.Precipitation;
+    return {
+      minSm50: Math.min(...sm50),
+      maxSm50: Math.max(...sm50),
+      meanT50: t50.reduce((a, b) => a + b, 0) / t50.length,
+      totalRain: prec.reduce((a, b) => a + b, 0),
+    };
+  }, [currentInput]);
+
   useEffect(() => {
     setTablePage(1);
   }, [searchQuery, activeInputLabel]);
@@ -136,11 +153,11 @@ export default function DataConfigView({
 
   return (
     <>
-      {/* 1. Physical Sensor Profile & Compatibility Validation */}
-      <section className="card">
+      {/* A. Physical Sensor Profile & Compatibility Validation */}
+      <section className="card" role="region" aria-label="Physical sensor profile">
         <div className="card-head">
           <div>
-            <h2 className="card-title">Physical Sensor Profile &amp; Compatibility</h2>
+            <h2 className="card-title">A. Physical Sensor Profile &amp; Compatibility</h2>
             <p className="card-sub">
               SoilCast models are strictly validated against the 5-feature, 15-minute, 96-step (24h) IISc Berambadi profile.
             </p>
@@ -236,11 +253,11 @@ export default function DataConfigView({
         </div>
       </section>
 
-      {/* 2. Input Dataset & Synthetic Configuration */}
-      <section className="card">
+      {/* B. Input Dataset & Synthetic Configuration */}
+      <section className="card" role="region" aria-label="Input builder">
         <div className="card-head">
           <div>
-            <h2 className="card-title">Input Dataset &amp; Synthetic Simulation Builder</h2>
+            <h2 className="card-title">B. Input Builder (Historical &amp; Synthetic)</h2>
             <p className="card-sub">Select an archived 2024 IISc test episode or configure a custom synthetic 96-step input profile</p>
           </div>
           <div className="segmented">
@@ -347,6 +364,13 @@ export default function DataConfigView({
               </div>
               <div className="slider-field">
                 <label>
+                  <span>Surface Temperature (5 cm)</span>
+                  <b>{customT5.toFixed(1)} °C</b>
+                </label>
+                <input type="range" min="15" max="40" step="0.5" value={customT5} onChange={(e) => setCustomT5(Number(e.target.value))} />
+              </div>
+              <div className="slider-field">
+                <label>
                   <span>Past 24h Rainfall</span>
                   <b>{customRain.toFixed(0)} mm</b>
                 </label>
@@ -367,17 +391,25 @@ export default function DataConfigView({
         )}
       </section>
 
-      {/* 3. Active 96-Step Input Observation Preview */}
-      <section className="card">
+      {/* C. Active 96-Step Input Observation Preview */}
+      <section className="card" role="region" aria-label="96-step observation preview">
         <div className="card-head">
           <div>
-            <h2 className="card-title">Active 96-Step Input Observation Preview ({activeInputLabel})</h2>
+            <h2 className="card-title">C. Observation Preview — 96 Steps ({activeInputLabel})</h2>
             <p className="card-sub">Inspect, filter, sort, and export the exact 24-hour 15-minute observation sequence passed to the model</p>
           </div>
           <button className="btn-secondary" onClick={exportCsv} disabled={allRows.length === 0}>
             <Download size={13} /> Export CSV ({allRows.length} rows)
           </button>
         </div>
+
+        {windowStats && (
+          <div className="summary-strip tabular">
+            <span>SM_50cm Range: <b>{windowStats.minSm50.toFixed(2)}% – {windowStats.maxSm50.toFixed(2)}%</b></span>
+            <span>Mean Temp_50cm: <b>{windowStats.meanT50.toFixed(1)} °C</b></span>
+            <span>Total 24h Rainfall: <b>{windowStats.totalRain.toFixed(1)} mm</b></span>
+          </div>
+        )}
 
         <div style={{ display: "flex", gap: "10px", marginBottom: "12px", alignItems: "center", flexWrap: "wrap" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "8px", padding: "6px 10px", border: "1px solid var(--border)", borderRadius: "8px", background: "#fff", minWidth: "220px" }}>

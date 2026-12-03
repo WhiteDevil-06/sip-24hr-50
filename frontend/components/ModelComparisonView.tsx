@@ -91,49 +91,56 @@ export default function ModelComparisonView({
 
   return (
     <>
-      {/* 1. Honest Trade-off Summary (No Universal Winner) */}
-      <section className="three-col-grid">
+      {/* Section A: Model Performance Overview (4 Balanced Cards, No Universal Winner) */}
+      <section className="four-col-grid" aria-label="Model performance overview">
         <div className="kpi-card">
-          <span className="kpi-label">Best Overall 24h Accuracy</span>
-          <div className="kpi-value" style={{ fontSize: "17px", color: "var(--primary-hover)" }}>
-            Multivariate LSTM
+          <span className="kpi-label">Multivariate LSTM</span>
+          <div className="kpi-value" style={{ fontSize: "16px", color: "var(--primary-hover)" }}>
+            Best Overall RMSE &amp; Rain
           </div>
-          <span className="kpi-meta tabular">RMSE 1.2798% · R² 0.8623 · F1 0.9392 · Best on rainfall events</span>
+          <span className="kpi-meta tabular">24h RMSE 1.2798% · R² 0.8623 · Rain RMSE 1.5153%</span>
         </div>
         <div className="kpi-card">
-          <span className="kpi-label">Best Onset Recall &amp; 15–48h</span>
-          <div className="kpi-value" style={{ fontSize: "17px", color: "#2563eb" }}>
-            Multivariate GRU
+          <span className="kpi-label">Multivariate GRU</span>
+          <div className="kpi-value" style={{ fontSize: "16px", color: "#2563eb" }}>
+            Best Onset Recall &amp; 15–48h
           </div>
-          <span className="kpi-meta tabular">89.17% onset crossing recall · 1.2689% 24h multi-horizon RMSE</span>
+          <span className="kpi-meta tabular">89.17% onset recall · 1.2689% 24h multi-horizon RMSE</span>
         </div>
         <div className="kpi-card">
-          <span className="kpi-label">Best Short Horizon &amp; Rapid Shifts</span>
-          <div className="kpi-value" style={{ fontSize: "17px", color: "#7c3aed" }}>
-            Direct XGBoost
+          <span className="kpi-label">XGBoost</span>
+          <div className="kpi-value" style={{ fontSize: "16px", color: "#7c3aed" }}>
+            Best Short Horizon &amp; Rapid Shifts
           </div>
-          <span className="kpi-meta tabular">Leads 1h–12h (0.8046% at 1h) · 2.8102% RMSE on rapid transitions</span>
+          <span className="kpi-meta tabular">Leads 1h–12h (0.8046% at 1h) · 2.8102% rapid RMSE</span>
+        </div>
+        <div className="kpi-card">
+          <span className="kpi-label">Naïve Persistence</span>
+          <div className="kpi-value" style={{ fontSize: "16px", color: "#d97706" }}>
+            Steady-Dry Baseline
+          </div>
+          <span className="kpi-meta tabular">0.4081% steady-dry RMSE · 0.00% onset crossing recall</span>
         </div>
       </section>
 
-      {/* 2. Phase 1: 24-Hour Model Comparison (Chart + Table + Use on Dashboard) */}
+      {/* Section B: Main Benchmark Comparison (Phase 1, N = 52,014) */}
       {p1 && (
-        <section className="card">
+        <section className="card" role="region" aria-label="Main 24-hour model comparison">
           <div className="card-head">
             <div>
-              <h2 className="card-title">24-Hour Model Comparison (Held-Out Test Split, N = 52,014)</h2>
+              <h2 className="card-title">Main Benchmark Comparison (24h Forecast, N = 52,014)</h2>
               <p className="card-sub">
-                Regression accuracy and irrigation decision metrics at threshold SM_50cm &lt; 18.0% VWC. Different models lead under different objectives.
+                Regression accuracy and irrigation decision metrics at threshold SM_50cm &lt; 18.0% VWC. Different models lead under different criteria.
               </p>
             </div>
-            <div className="segmented">
-              <button className={`seg-btn ${p1ChartMetric === "error" ? "active" : ""}`} onClick={() => setP1ChartMetric("error")}>
+            <div className="segmented" role="group" aria-label="Benchmark chart metric">
+              <button aria-pressed={p1ChartMetric === "error"} className={`seg-btn ${p1ChartMetric === "error" ? "active" : ""}`} onClick={() => setP1ChartMetric("error")}>
                 MAE / RMSE
               </button>
-              <button className={`seg-btn ${p1ChartMetric === "r2" ? "active" : ""}`} onClick={() => setP1ChartMetric("r2")}>
+              <button aria-pressed={p1ChartMetric === "r2"} className={`seg-btn ${p1ChartMetric === "r2" ? "active" : ""}`} onClick={() => setP1ChartMetric("r2")}>
                 R²
               </button>
-              <button className={`seg-btn ${p1ChartMetric === "decision" ? "active" : ""}`} onClick={() => setP1ChartMetric("decision")}>
+              <button aria-pressed={p1ChartMetric === "decision"} className={`seg-btn ${p1ChartMetric === "decision" ? "active" : ""}`} onClick={() => setP1ChartMetric("decision")}>
                 Decision (%)
               </button>
             </div>
@@ -207,7 +214,12 @@ export default function ModelComparisonView({
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Model</th>
+                  <th rowSpan={2}>Model</th>
+                  <th colSpan={3} className="th-group">Forecast Accuracy (% VWC)</th>
+                  <th colSpan={6} className="th-group">Irrigation Decision (&lt; 18.0% VWC)</th>
+                  <th rowSpan={2}>Select</th>
+                </tr>
+                <tr>
                   <th>MAE</th>
                   <th>RMSE</th>
                   <th>R²</th>
@@ -217,7 +229,6 @@ export default function ModelComparisonView({
                   <th>FP</th>
                   <th>FN</th>
                   <th>Onset Recall</th>
-                  <th>Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -255,30 +266,30 @@ export default function ModelComparisonView({
         </section>
       )}
 
-      {/* 3. Phase 2: Multi-Horizon Performance (1h to 48h) */}
+      {/* Section C: Multi-Horizon Comparison (1h to 48h) */}
       {p2 && (
-        <section className="card">
+        <section className="card" role="region" aria-label="Multi-horizon performance comparison">
           <div className="card-head">
             <div>
-              <h2 className="card-title">Multi-Horizon Forecast Performance (1h – 48h, N = 51,822)</h2>
+              <h2 className="card-title">Multi-Horizon Comparison (1h – 48h, N = 51,822)</h2>
               <p className="card-sub">
-                Direct XGBoost uses 7 separate per-horizon models; LSTM and GRU each use a single shared 7-output model.
+                <b>Architectural distinction:</b> Direct XGBoost trains <b>7 separate per-horizon models</b>, whereas LSTM and GRU each use <b>1 shared 7-output model</b>.
               </p>
             </div>
             <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-              <div className="segmented">
-                <button className={`seg-btn ${p2Metric === "rmse" ? "active" : ""}`} onClick={() => setP2Metric("rmse")}>
+              <div className="segmented" role="group" aria-label="Multi-horizon metric">
+                <button aria-pressed={p2Metric === "rmse"} className={`seg-btn ${p2Metric === "rmse" ? "active" : ""}`} onClick={() => setP2Metric("rmse")}>
                   RMSE (% VWC)
                 </button>
-                <button className={`seg-btn ${p2Metric === "r2" ? "active" : ""}`} onClick={() => setP2Metric("r2")}>
+                <button aria-pressed={p2Metric === "r2"} className={`seg-btn ${p2Metric === "r2" ? "active" : ""}`} onClick={() => setP2Metric("r2")}>
                   R²
                 </button>
               </div>
-              <div className="segmented">
-                <button className={`seg-btn ${p2View === "chart" ? "active" : ""}`} onClick={() => setP2View("chart")}>
+              <div className="segmented" role="group" aria-label="Multi-horizon view mode">
+                <button aria-pressed={p2View === "chart"} className={`seg-btn ${p2View === "chart" ? "active" : ""}`} onClick={() => setP2View("chart")}>
                   Chart
                 </button>
-                <button className={`seg-btn ${p2View === "table" ? "active" : ""}`} onClick={() => setP2View("table")}>
+                <button aria-pressed={p2View === "table"} className={`seg-btn ${p2View === "table" ? "active" : ""}`} onClick={() => setP2View("table")}>
                   Table
                 </button>
               </div>
@@ -321,10 +332,10 @@ export default function ModelComparisonView({
                     }}
                   />
                   <Legend wrapperStyle={{ fontSize: "12px" }} />
-                  <Line dataKey="LSTM" stroke="#24817a" strokeWidth={2.4} dot={{ r: 4 }} />
-                  <Line dataKey="GRU" stroke="#2563eb" strokeWidth={2.4} dot={{ r: 4 }} />
-                  <Line dataKey="XGBoost" stroke="#7c3aed" strokeWidth={2.2} dot={{ r: 4 }} />
-                  <Line dataKey="Persistence" stroke="#d97706" strokeWidth={2} strokeDasharray="4 4" dot={{ r: 3 }} />
+                  <Line dataKey="LSTM" name="Multi-Output LSTM (1 model)" stroke="#24817a" strokeWidth={2.4} dot={{ r: 4 }} />
+                  <Line dataKey="GRU" name="Multi-Output GRU (1 model)" stroke="#2563eb" strokeWidth={2.4} dot={{ r: 4 }} />
+                  <Line dataKey="XGBoost" name="Direct XGBoost (7 models)" stroke="#7c3aed" strokeWidth={2.2} dot={{ r: 4 }} />
+                  <Line dataKey="Persistence" name="Naïve Persistence" stroke="#d97706" strokeWidth={2} strokeDasharray="4 4" dot={{ r: 3 }} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
@@ -362,61 +373,70 @@ export default function ModelComparisonView({
         </section>
       )}
 
-      {/* 4. Expandable Deep Research Details */}
-      <div style={{ display: "grid", gap: "10px" }}>
-        {/* Phase 3 Accordion */}
-        {p3 && (
-          <div className="accordion">
-            <button className="accordion-trigger" onClick={() => toggleAccordion("p3")}>
-              <span>Phase 3: Forecast-Window Decision Evaluation (Task A vs Task B, N = 52,014)</span>
-              {openSection === "p3" ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-            </button>
-            {openSection === "p3" && (
-              <div className="accordion-body">
-                <div className="table-wrap" style={{ marginTop: "10px" }}>
-                  <table className="data-table">
-                    <thead>
-                      <tr>
-                        <th>Approach</th>
-                        <th>Precision</th>
-                        <th>Recall</th>
-                        <th>F1-Score</th>
-                        <th>False Alerts (FP)</th>
-                        <th>Missed Events (FN)</th>
-                        <th>Onset Recall (N=11,152)</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {["task_a_persistence", "task_a_lstm_scalar", "task_b_traj_gru", "task_b_traj_lstm"].map((k) => {
-                        const a = p3.approaches[k];
-                        const dm = a.window_decision_metrics;
-                        return (
-                          <tr key={k}>
-                            <td><b>{a.label}</b></td>
-                            <td>{dm.precision}</td>
-                            <td>{dm.recall}</td>
-                            <td style={{ fontWeight: 700, color: "var(--primary-hover)" }}>{dm.f1_score}</td>
-                            <td>{dm.fp_false_alerts}</td>
-                            <td>{dm.fn_missed_events.toLocaleString()}</td>
-                            <td>{(dm.onset_crossing_recall * 100).toFixed(2)}%</td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-                <p className="card-sub" style={{ marginTop: "10px" }}>
-                  Positive window prevalence is <b>95.60%</b> (49,723 / 52,014; 38,571 already &lt; 18% at t=0), which elevates F1 across all models. Transient intra-day dips (11,213, relative to t+24h endpoint) and onset crossings (11,152, relative to t=0) use distinct definitions (overlap: 8,621). Ground truth uses 15-min minima while trajectories predict hourly steps.
-                </p>
-              </div>
-            )}
+      {/* Section D: Decision Performance (Fixed-Horizon Endpoint vs. Forecast-Window Crossing) */}
+      {p3 && (
+        <section className="card" role="region" aria-label="Decision objective comparison">
+          <div className="card-head">
+            <div>
+              <h2 className="card-title">Decision Performance: Fixed Endpoint (Task A) vs. Forecast Window (Task B)</h2>
+              <p className="card-sub">
+                <b>Task A</b> checks whether predicted moisture at +24h is &lt; 18.0% VWC; <b>Task B</b> checks whether any hourly step across +1h..+24h crosses &lt; 18.0% VWC (N = 52,014).
+              </p>
+            </div>
           </div>
-        )}
+
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Approach</th>
+                  <th>Precision</th>
+                  <th>Recall</th>
+                  <th>F1-Score</th>
+                  <th>False Alerts (FP)</th>
+                  <th>Missed Events (FN)</th>
+                  <th>Onset Recall (N = 11,152)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {["task_a_persistence", "task_a_lstm_scalar", "task_b_traj_gru", "task_b_traj_lstm"].map((k) => {
+                  const a = p3.approaches[k];
+                  const dm = a.window_decision_metrics;
+                  return (
+                    <tr key={k}>
+                      <td><b>{a.label}</b></td>
+                      <td>{dm.precision}</td>
+                      <td>{dm.recall}</td>
+                      <td style={{ fontWeight: 700, color: "var(--primary-hover)" }}>{dm.f1_score}</td>
+                      <td>{dm.fp_false_alerts}</td>
+                      <td>{dm.fn_missed_events.toLocaleString()}</td>
+                      <td>{(dm.onset_crossing_recall * 100).toFixed(2)}%</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="notice info" style={{ marginTop: "12px" }}>
+            <span>
+              <b>Decision Metric Caveat:</b> Positive window prevalence is <b>95.60%</b> (49,723 / 52,014; 38,571 already &lt; 18% at t=0), which inflates F1-score across all baselines — F1 alone does not establish agronomic superiority. Evaluate <b>Onset Crossing Recall</b> (55.96% Trajectory GRU vs 11.59% 24h Scalar LSTM) and false-alert trade-offs alongside F1. Transient intra-day dips (11,213, relative to t+24h) and onset crossings (11,152, relative to t=0) use distinct definitions (overlap: 8,621), and ground truth uses 15-min minima vs hourly predicted trajectories.
+            </span>
+          </div>
+        </section>
+      )}
+
+      {/* Section E: Additional Research Findings (Collapsible) */}
+      <div style={{ display: "grid", gap: "10px" }}>
 
         {/* Phase 4 Accordion */}
         {p4 && (
           <div className="accordion">
-            <button className="accordion-trigger" onClick={() => toggleAccordion("p4")}>
+            <button
+              className="accordion-trigger"
+              aria-expanded={openSection === "p4"}
+              onClick={() => toggleAccordion("p4")}
+            >
               <span>Phase 4: Oracle Future-Rainfall Conditioning Ablation (N = 12,029 Rain Events &gt; 2 mm)</span>
               {openSection === "p4" ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
             </button>
@@ -455,7 +475,11 @@ export default function ModelComparisonView({
 
         {/* Live Active Window Comparison Accordion */}
         <div className="accordion">
-          <button className="accordion-trigger" onClick={() => toggleAccordion("live")}>
+          <button
+            className="accordion-trigger"
+            aria-expanded={openSection === "live"}
+            onClick={() => toggleAccordion("live")}
+          >
             <span>Live Model &amp; Horizon Outputs on Active Dashboard Input</span>
             {openSection === "live" ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
           </button>
@@ -528,7 +552,11 @@ export default function ModelComparisonView({
 
         {/* Methodological Disclosures Accordion */}
         <div className="accordion">
-          <button className="accordion-trigger" onClick={() => toggleAccordion("notes")}>
+          <button
+            className="accordion-trigger"
+            aria-expanded={openSection === "notes"}
+            onClick={() => toggleAccordion("notes")}
+          >
             <span>Methodological Notes &amp; Audit Disclosures</span>
             {openSection === "notes" ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
           </button>

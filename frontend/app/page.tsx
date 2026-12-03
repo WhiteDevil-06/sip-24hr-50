@@ -617,6 +617,8 @@ export default function Home() {
               setCustomSM5={setCustomSM5}
               customT50={customT50}
               setCustomT50={setCustomT50}
+              customT5={customT5}
+              setCustomT5={setCustomT5}
               customRain={customRain}
               setCustomRain={setCustomRain}
               onApplyPresetToSliders={(scId) => {

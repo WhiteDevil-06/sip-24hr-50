@@ -572,6 +572,40 @@ button:focus-visible, input:focus-visible, select:focus-visible {
   gap: 12px;
 }
 
+.four-col-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.input-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  font-size: 12px;
+  color: #475569;
+}
+
+.summary-strip {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  font-size: 12px;
+  color: #475569;
+}
+
 /* Notices & Alerts */
 .notice {
   padding: 10px 14px;
@@ -680,6 +714,14 @@ button:focus-visible, input:focus-visible, select:focus-visible {
   white-space: nowrap;
 }
 
+.data-table th.th-group {
+  background: #f1f5f9;
+  text-align: center;
+  border-left: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  color: #475569;
+}
+
 .data-table td {
   padding: 9px 10px;
   border-bottom: 1px solid #f1f5f9;
@@ -781,7 +823,7 @@ button:focus-visible, input:focus-visible, select:focus-visible {
   .kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .two-col-grid, .three-col-grid {
+  .two-col-grid, .three-col-grid, .four-col-grid {
     grid-template-columns: 1fr;
   }
   .slider-grid {
