@@ -49,12 +49,13 @@ def build_irrigation_advisory(
     predicted_sm: float,
     meta: dict,
 ) -> dict:
-    """Generate irrigation recommendation based on thresholds from model_metadata."""
+    """Generate irrigation recommendation based on configured site-specific thresholds."""
     thresholds = meta.get("irrigation_thresholds", {})
-    wilting = thresholds.get("wilting_point_vwc", 10.0)
-    field_cap = thresholds.get("field_capacity_vwc", 35.0)
-    opt_min = thresholds.get("optimal_range_min_vwc", 18.0)
-    opt_max = thresholds.get("optimal_range_max_vwc", 28.0)
+    wilting = float(thresholds.get("wilting_point_vwc", 10.0))
+    field_cap = float(thresholds.get("field_capacity_vwc", 35.0))
+    opt_min = float(thresholds.get("optimal_range_min_vwc", 18.0))
+    # Reconciled with the implemented [18.0%, 35.0%] OPTIMAL_MOISTURE classification band
+    opt_max = field_cap
 
     if predicted_sm < wilting:
         recommendation = "CRITICAL_DEFICIT"
@@ -62,7 +63,7 @@ def build_irrigation_advisory(
         urgency = "immediate"
         explanation = (
             f"Soil moisture is projected to drop to {predicted_sm:.2f}% VWC — "
-            f"below the wilting point ({wilting}%). Immediate irrigation required."
+            f"below the configured wilting point ({wilting:.1f}% VWC). Immediate irrigation required."
         )
     elif predicted_sm < opt_min:
         recommendation = "DEFICIT_ALERT"
@@ -70,7 +71,8 @@ def build_irrigation_advisory(
         urgency = "high"
         explanation = (
             f"Soil moisture is projected at {predicted_sm:.2f}% VWC — "
-            f"below the optimal range ({opt_min}–{opt_max}%). Consider irrigation."
+            f"below the configured {opt_min:.1f}–{opt_max:.1f}% VWC optimal operating range "
+            f"(site-specific reference thresholds). Consider irrigation."
         )
     elif predicted_sm > field_cap:
         recommendation = "EXCESS_MOISTURE"
@@ -78,15 +80,16 @@ def build_irrigation_advisory(
         urgency = "none"
         explanation = (
             f"Soil moisture is projected at {predicted_sm:.2f}% VWC — "
-            f"above field capacity ({field_cap}%). No irrigation needed; check drainage."
+            f"above configured field capacity ({field_cap:.1f}% VWC). No irrigation needed; check drainage."
         )
     else:
         recommendation = "OPTIMAL_MOISTURE"
         action_required = False
         urgency = "none"
         explanation = (
-            f"Soil moisture at 50 cm root zone is projected to remain stable at "
-            f"{predicted_sm:.2f}% VWC over the next 24 hours. No immediate irrigation required."
+            f"Soil moisture at 50 cm root zone is projected at {predicted_sm:.2f}% VWC — "
+            f"within the configured {opt_min:.1f}–{opt_max:.1f}% VWC optimal operating range "
+            f"(site-specific reference thresholds). No immediate irrigation required."
         )
 
     return {

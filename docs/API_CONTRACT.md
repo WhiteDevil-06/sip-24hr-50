@@ -81,16 +81,16 @@ Accepts a chronological sequence of the past 96 observations ($\Delta t = 15 \te
   "current_sm_50cm": 15.20,
   "predicted_change_24h": 0.28,
   "irrigation_advisory": {
-    "recommendation": "OPTIMAL_MOISTURE",
-    "action_required": false,
-    "urgency": "none",
+    "recommendation": "DEFICIT_ALERT",
+    "action_required": true,
+    "urgency": "high",
     "current_value": 15.20,
     "predicted_value": 15.48,
     "optimal_range_min": 18.0,
-    "optimal_range_max": 28.0,
+    "optimal_range_max": 35.0,
     "wilting_point": 10.0,
     "field_capacity": 35.0,
-    "explanation": "Soil moisture at 50 cm root zone is projected to remain stable at 15.48% VWC over the next 24 hours. No immediate irrigation required."
+    "explanation": "Soil moisture is projected at 15.48% VWC — below the configured 18.0–35.0% VWC optimal operating range (site-specific reference thresholds). Consider irrigation."
   }
 }
 ```
@@ -179,8 +179,11 @@ Both backend (`backend/app/main.py`) and frontend (`frontend/app/page.tsx`) adhe
 
 | Moisture Range | Recommendation | Action Required | Urgency | Agronomic Meaning |
 | :--- | :--- | :--- | :--- | :--- |
-| $< 10.0\%$ VWC | `CRITICAL_DEFICIT` | `true` | `emergency` | Below Permanent Wilting Point (PWP). Severe crop stress. |
-| $10.0\% - 18.0\%$ VWC | `DEFICIT_ALERT` | `true` | `high` | Management Allowed Depletion (MAD). Schedule irrigation within 24h. |
-| $18.0\% - 35.0\%$ VWC | `OPTIMAL_MOISTURE` | `false` | `none` | Optimal crop growth zone. Transpiration and aeration balanced. |
-| $> 35.0\%$ VWC | `EXCESS_MOISTURE` | `false` | `none` | Field capacity exceeded. Gravitational drainage; risk of hypoxia. |
+| $< 10.0\%$ VWC | `CRITICAL_DEFICIT` | `true` | `immediate` | Below configured Permanent Wilting Point (PWP). Severe crop stress. |
+| $10.0\% - 18.0\%$ VWC | `DEFICIT_ALERT` | `true` | `high` | Management Allowed Depletion (MAD) zone (`< 18.0%`). Schedule irrigation within 24h. |
+| $18.0\% - 35.0\%$ VWC | `OPTIMAL_MOISTURE` | `false` | `none` | Configured optimal operating zone (`18.0%–35.0%` VWC). No immediate irrigation required. |
+| $> 35.0\%$ VWC | `EXCESS_MOISTURE` | `false` | `none` | Configured field capacity (`35.0%`) exceeded. Gravitational drainage; no irrigation needed. |
+
+> [!NOTE]
+> **Site-Specific Calibration Scope:** The `10.0%`, `18.0%`, and `35.0%` VWC decision boundaries are configured reference thresholds for the 50 cm root-zone profile in this study. Agronomic wilting point, refill point, and field capacity vary substantially across soil textures, bulk densities, and crop rooting depths, and are not claimed to be universally calibrated for all crops or soils.
 

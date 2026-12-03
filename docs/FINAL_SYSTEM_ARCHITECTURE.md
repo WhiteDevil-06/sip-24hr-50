@@ -61,6 +61,6 @@ flowchart TD
 
 ## 4. Verification Summary
 
-- **Automated Test Suite (`pytest tests/ -v`):** **63 / 63 tests passing** across Phases 0–8 (including unit tests, numerical parity, security checks, compatibility guards, and End-to-End Workflows A–H).
+- **Automated Test Suite (`pytest tests/ -v`):** **64 / 64 tests passing** across Phases 0–8 (including unit tests, numerical parity, security checks, rolling-step compatibility guards, reconciled advisory boundary tests, and End-to-End Workflows A–H).
 - **Frontend TypeScript Check (`tsc --noEmit`):** **0 errors**.
 - **Live Servers:** FastAPI (`:8000`) and Next.js (`:3000`) verified live via HTTP endpoints. *(Interactive Chrome browser screenshots were blocked in this headless environment due to missing Chrome `DevToolsActivePort`.)*

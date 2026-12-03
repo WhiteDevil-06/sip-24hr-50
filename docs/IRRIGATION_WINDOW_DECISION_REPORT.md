@@ -13,12 +13,14 @@
 - **Task A (Fixed-Time Scalar Forecasting):** Predict `SM_50cm` at a single future timestamp $t + 24\text{h}$ (`t + 96`) and trigger irrigation if $\hat{y}_{t+96} < 18.0\%$.
 - **Task B (Forecast-Window Irrigation Requirement):** Predict a 24-step hourly trajectory $\hat{\mathbf{y}} = [\hat{y}_{t+1\text{h}}, \dots, \hat{y}_{t+24\text{h}}]$ and determine whether $\min_{h \in [1, 24]} \hat{y}_{t+h} < 18.0\%$, along with estimated crossing hour and hours spent below threshold.
 
-### Ground-Truth Window Labels (Zero Leakage)
-Evaluated against actual 15-minute observations across $[t+1, t+96]$ in `data/raw/` (`2024–2025`):
+### Ground-Truth Window Labels & Denominator Definitions (Zero Leakage)
+Evaluated against actual 15-minute observations across $[t+1, t+96]$ (`96` steps) in `data/raw/` (`2024–2025`):
 - **Total Test Windows:** `52,014`
-- **Actual Window Crossings ($\min SM_{50\text{cm}} < 18.0\%$):** `49,723`
+- **Actual Window Crossings ($\min_{15\text{m}} SM_{50\text{cm}} < 18.0\%$):** `49,723` (**`95.60%` positive class prevalence**; `38,571` of these windows — `74.16%` of the test set — already start with $SM_{50\text{cm}}(t=0) < 18.0\%$).
 - **Actual Endpoint Crossings ($SM_{50\text{cm}}(t+24\text{h}) < 18.0\%$):** `38,510`
-- **Transient Intra-Day Dips ($\min < 18.0\%$ while $t+24\text{h} \ge 18.0\%$):** **`11,213` windows (`21.6%` of test set)**
+- **Transient Intra-Day Dips (`11,213` windows, `21.6%` of test set):** Defined relative to the **future $t+24\text{h}$ endpoint** as $(\min_{15\text{m}} < 18.0\%) \land (SM_{50\text{cm}}(t+24\text{h}) \ge 18.0\%)$ (`49,723 - 38,510 = 11,213`).
+- **Onset Crossings (`11,152` windows):** Defined relative to **current $t=0$ moisture** as $(SM_{50\text{cm}}(t=0) \ge 18.0\%) \land (\min_{15\text{m}} < 18.0\%)$. Transient intra-day dips (`11,213`) and onset crossings (`11,152`) represent distinct reference conditions and overlap on `8,621` windows.
+- **Temporal Resolution Note:** Ground-truth window minima (`Y_test_min_raw`) are computed over **15-minute raw observations (`96` steps)**, whereas Task B neural decoders output **hourly trajectories (`24` steps)**; brief sub-hourly excursions between hourly points are therefore outside hourly decoder resolution.
 
 ---
 
@@ -48,6 +50,7 @@ Both Task B models (`SoilMoistureTrajectoryGRU` and `SoilMoistureTrajectoryLSTM`
 2. **Cuts Missed Irrigation Events by 55%:** Switching to Task B (`min trajectory < 18.0%`) reduced missed events from `11,092` to `4,978` (Trajectory GRU) and `5,079` (Trajectory LSTM), raising F1-Score from `0.8742` to **`0.9465`** and Accuracy from `78.63%` to **`90.27%`**.
 3. **Nearly 5× Higher Onset Crossing Recall:** On windows currently `>= 18.0%` that cross `< 18.0%` during the next 24h, Task B caught **`55.96%`** (GRU) and **`55.09%`** (LSTM) vs only `11.59%` for scalar LSTM and `0.00%` for Persistence, with minimal false-alert overhead (`66–83` FP out of `52,014` windows, `Precision > 0.998`).
 4. **Actionable Timing Estimate:** When a crossing is detected, the trajectory estimates the crossing hour within **`1.23–1.30 hours` MAE** on average.
+5. **Class-Imbalance & Balanced Accuracy Caveat:** Because `95.60%` of test windows (`49,723 / 52,014`) cross `< 18.0%` (`38,571` already below `18.0%` at $t=0$), overall F1-Score is inflated across all baselines (even Naïve Persistence achieves `0.8734` F1). Evaluating Balanced Accuracy and Onset Crossing Recall (`N=11,152`) provides sharper discrimination: Task B achieves `0.9318` Balanced Accuracy (Trajectory GRU, `FPR = 3.62%`) and `0.9345` (Trajectory LSTM, `FPR = 2.88%`) vs `0.8834` for 24h Scalar LSTM (`0.9301` for 24h Scalar GRU), while lifting Onset Crossing Recall to `55.96%` (GRU) and `55.09%` (LSTM).
 
 ---
 

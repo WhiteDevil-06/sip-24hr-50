@@ -1,20 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
-  Clock3,
-  Cpu,
+  BarChart3,
   Database,
   Droplets,
-  FlaskConical,
-  GitCompareArrows,
-  Layers,
+  LayoutDashboard,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
-  RefreshCw,
-  ShieldCheck,
-  Sprout,
 } from "lucide-react";
 import {
   checkApiHealth,
@@ -43,65 +37,44 @@ import {
   type TrajectoryResponse,
   type ValidateConfigResponse,
 } from "../lib/api";
-import SimulationWorkspace from "../components/SimulationWorkspace";
-import ScenarioComparisonView from "../components/ScenarioComparisonView";
-import ResearchEvaluationView from "../components/ResearchEvaluationView";
-import { IrrigationGuidanceView, ScenarioDataView } from "../components/GuidanceAndDataViews";
+import DashboardView from "../components/DashboardView";
+import ModelComparisonView from "../components/ModelComparisonView";
+import DataConfigView from "../components/DataConfigView";
 import {
   DEFAULT_HISTORICAL_SUMMARIES,
   PRESET_SCENARIOS,
   generateSimulatedIncomingBatch,
   synthesizeTimeSeries,
+  type DashboardMode,
   type DecisionModeChoice,
   type HorizonChoice,
-  type InputMode,
   type ModelChoice,
   type NavPage,
   type ScenarioKey,
+  type SimulationSource,
 } from "../components/types";
 
-const NAV_ITEMS: { label: NavPage; icon: any; hint: string }[] = [
-  {
-    label: "Simulation & Inference",
-    icon: Cpu,
-    hint: "Configure physical sensors, input modes (Custom, Historical, Rolling), model & horizon, and inspect moisture forecast + irrigation decision.",
-  },
-  {
-    label: "Scenario Comparison",
-    icon: GitCompareArrows,
-    hint: "Compare conditional future rainfall assumptions (0 mm, 5 mm, 25 mm, custom) alongside live 4-model & multi-horizon forecasts.",
-  },
-  {
-    label: "Research Evaluation",
-    icon: FlaskConical,
-    hint: "Empirical benchmarks from Phases 1–4 across 52,000+ held-out test windows (2024–2025).",
-  },
-  {
-    label: "Irrigation Guidance",
-    icon: Sprout,
-    hint: "Configured agronomic volumetric water content (VWC) decision thresholds and scope disclosures.",
-  },
-  {
-    label: "Scenario Data",
-    icon: Database,
-    hint: "Inspect, paginate, filter, and export the active 96-step 15-minute observation sequence.",
-  },
+const NAV_ITEMS: { label: NavPage; icon: any }[] = [
+  { label: "Dashboard", icon: LayoutDashboard },
+  { label: "Model Comparison", icon: BarChart3 },
+  { label: "Data & Configuration", icon: Database },
 ];
 
 export default function Home() {
-  const [page, setPage] = useState<NavPage>("Simulation & Inference");
+  const [page, setPage] = useState<NavPage>("Dashboard");
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [apiConnected, setApiConnected] = useState(true);
   const [busy, setBusy] = useState(false);
 
-  // Phase 6: Physical Config Compatibility
+  // Physical Configuration (Phase 6)
   const [physicalConfigs, setPhysicalConfigs] = useState<PhysicalConfigsResponse | null>(null);
   const [selectedConfigId, setSelectedConfigId] = useState("iisc-berambadi-5feat-15min");
   const [configValidation, setConfigValidation] = useState<ValidateConfigResponse | null>(null);
 
-  // Input Mode & Inputs
-  const [inputMode, setInputMode] = useState<InputMode>("simulation");
+  // Dashboard Mode & Simulation Controls
+  const [dashboardMode, setDashboardMode] = useState<DashboardMode>("simulation");
+  const [simSource, setSimSource] = useState<SimulationSource>("historical");
   const [selectedScenario, setSelectedScenario] = useState<ScenarioKey>("drought");
   const [customSM50, setCustomSM50] = useState(18.5);
   const [customSM5, setCustomSM5] = useState(20.0);
@@ -109,12 +82,12 @@ export default function Home() {
   const [customT5, setCustomT5] = useState(28.0);
   const [customRain, setCustomRain] = useState(10.0);
 
-  // Mode B: Historical Replay
+  // Historical Samples
   const [historicalSamples, setHistoricalSamples] = useState<HistoricalSampleSummary[]>(DEFAULT_HISTORICAL_SUMMARIES);
   const [selectedHistoricalId, setSelectedHistoricalId] = useState("HIST-001-DROUGHT");
   const [activeHistoricalDetail, setActiveHistoricalDetail] = useState<HistoricalSampleDetail | null>(null);
 
-  // Mode C: Rolling Simulation
+  // Live Data — Phase 5 Rolling Replay
   const [rollingSource, setRollingSource] = useState<"historical" | "simulated">("historical");
   const [rollingEpisodes, setRollingEpisodes] = useState<RollingEpisodeSummary[]>([]);
   const [selectedRollingId, setSelectedRollingId] = useState("ROLL-001-STORM");
@@ -123,11 +96,17 @@ export default function Home() {
   const [rollingSimStreamMode, setRollingSimStreamMode] = useState<"drying" | "rain_pulse" | "equilibrium">("drying");
   const [rollingHistory, setRollingHistory] = useState<RollingStepRecord[]>([]);
 
-  // Forecasting Options (Phases 1-4)
-  const [modelChoice, setModelChoice] = useState<ModelChoice>("lstm");
-  const [horizonChoice, setHorizonChoice] = useState<HorizonChoice>("24h");
+  // Model, Horizon, Decision & Conditional Rainfall Controls
+  const [selectedModel, setSelectedModel] = useState<ModelChoice>("lstm");
+  const [selectedHorizon, setSelectedHorizon] = useState<HorizonChoice>("24h");
   const [decisionMode, setDecisionMode] = useState<DecisionModeChoice>("window");
+  const [showRainfallPanel, setShowRainfallPanel] = useState(false);
   const [customFutureRain, setCustomFutureRain] = useState(15);
+
+  // Executed State (tracks what is currently rendered vs pending edits)
+  const [executedModel, setExecutedModel] = useState<ModelChoice>("lstm");
+  const [executedHorizon, setExecutedHorizon] = useState<HorizonChoice>("24h");
+  const [hasPendingChanges, setHasPendingChanges] = useState(false);
 
   // Active Inference Results
   const [currentInput, setCurrentInput] = useState<PredictPayload | null>(null);
@@ -137,75 +116,119 @@ export default function Home() {
   const [rainfallScenarios, setRainfallScenarios] = useState<RainfallScenariosResponse | null>(null);
   const [benchmarks, setBenchmarks] = useState<Record<string, any> | null>(null);
 
-  async function runAllInferenceForWindow(payload: PredictPayload, rainCustomVal: number = customFutureRain) {
+  const reqSeqRef = useRef(0);
+  const isCompatible = configValidation ? configValidation.compatible : true;
+
+  async function executeInferenceForPayload(
+    payload: PredictPayload,
+    modelToRun: ModelChoice,
+    horizonToRun: HorizonChoice,
+    includeRainfall: boolean,
+    rainCustomVal: number = customFutureRain,
+    cfgOverride?: string
+  ) {
+    const reqId = ++reqSeqRef.current;
+    const activeCfg = cfgOverride ?? selectedConfigId;
     const cleanPayload: PredictPayload = {
-      config_id: selectedConfigId,
+      config_id: activeCfg,
       timestamps: payload.timestamps,
       features: payload.features,
     };
     setCurrentInput(cleanPayload);
 
-    if (configValidation && !configValidation.compatible) {
-      return;
+    if (configValidation && !configValidation.compatible && !cfgOverride) {
+      return null;
     }
 
-    const [cmpRes, mhRes, trajRes, rainRes] = await Promise.all([
-      compareModels(cleanPayload),
-      predictMultiHorizon(cleanPayload, modelChoice === "lstm" ? "lstm" : "gru"),
-      predictTrajectory(cleanPayload, modelChoice === "lstm" ? "lstm" : "gru"),
-      predictRainfallScenarios(cleanPayload, rainCustomVal),
-    ]);
-
-    setModelComparison(cmpRes);
-    setMultiHorizon(mhRes);
-    setTrajectory(trajRes);
-    setRainfallScenarios(rainRes);
-    setApiConnected(true);
-    return { cmpRes, trajRes };
-  }
-
-  async function triggerSimulation(scId: ScenarioKey) {
-    setBusy(true);
-    setActiveHistoricalDetail(null);
-    try {
-      const payload =
-        scId === "custom"
-          ? synthesizeTimeSeries(customSM50, customSM5, customT50, customT5, customRain)
-          : (() => {
-              const sc = PRESET_SCENARIOS.find((s) => s.id === scId)!;
-              return synthesizeTimeSeries(sc.sm50, sc.sm5, sc.t50, sc.t5, sc.rain);
-            })();
-      await runAllInferenceForWindow(payload);
-    } catch {
-      setApiConnected(false);
-    } finally {
-      setBusy(false);
+    const sequenceArch = modelToRun === "lstm" || modelToRun === "gru" ? modelToRun : null;
+    if (!sequenceArch) {
+      setMultiHorizon(null);
+      setTrajectory(null);
     }
-  }
 
-  async function triggerHistoricalReplay(sampleId: string) {
     setBusy(true);
-    setSelectedHistoricalId(sampleId);
     try {
-      const detail = await fetchHistoricalSample(sampleId);
-      if (detail) {
-        setActiveHistoricalDetail(detail);
-        await runAllInferenceForWindow({
-          config_id: selectedConfigId,
-          timestamps: detail.timestamps,
-          features: detail.features,
-        });
+      const [cmpRes, mhRes, trajRes, rainRes] = await Promise.all([
+        compareModels(cleanPayload),
+        sequenceArch ? predictMultiHorizon(cleanPayload, sequenceArch) : Promise.resolve(null),
+        sequenceArch ? predictTrajectory(cleanPayload, sequenceArch) : Promise.resolve(null),
+        includeRainfall ? predictRainfallScenarios(cleanPayload, rainCustomVal) : Promise.resolve(null),
+      ]);
+
+      if (reqId !== reqSeqRef.current) return null;
+
+      setModelComparison(cmpRes);
+      setMultiHorizon(mhRes);
+      setTrajectory(trajRes);
+      if (includeRainfall) {
+        setRainfallScenarios(rainRes);
       }
+      setExecutedModel(modelToRun);
+      setExecutedHorizon(sequenceArch ? horizonToRun : "24h");
+      setHasPendingChanges(false);
+      setApiConnected(true);
+      return { cmpRes, trajRes };
     } catch {
-      setApiConnected(false);
+      if (reqId === reqSeqRef.current) {
+        setApiConnected(false);
+      }
+      return null;
     } finally {
-      setBusy(false);
+      if (reqId === reqSeqRef.current) {
+        setBusy(false);
+      }
+    }
+  }
+
+  function buildSyntheticPayload(scId: ScenarioKey): PredictPayload {
+    if (scId === "custom") {
+      return synthesizeTimeSeries(customSM50, customSM5, customT50, customT5, customRain);
+    }
+    const sc = PRESET_SCENARIOS.find((s) => s.id === scId) ?? PRESET_SCENARIOS[0];
+    return synthesizeTimeSeries(sc.sm50, sc.sm5, sc.t50, sc.t5, sc.rain);
+  }
+
+  async function runSimulationPrediction(opts?: {
+    source?: SimulationSource;
+    histId?: string;
+    scId?: ScenarioKey;
+    model?: ModelChoice;
+    horizon?: HorizonChoice;
+    includeRain?: boolean;
+  }) {
+    const src = opts?.source ?? simSource;
+    const hId = opts?.histId ?? selectedHistoricalId;
+    const scId = opts?.scId ?? selectedScenario;
+    const mdl = opts?.model ?? selectedModel;
+    const hrz = mdl === "lstm" || mdl === "gru" ? (opts?.horizon ?? selectedHorizon) : "24h";
+    const incRain = opts?.includeRain ?? showRainfallPanel;
+
+    if (src === "historical") {
+      setBusy(true);
+      try {
+        const detail = await fetchHistoricalSample(hId);
+        if (!detail) return;
+        setActiveHistoricalDetail(detail);
+        await executeInferenceForPayload(
+          { config_id: selectedConfigId, timestamps: detail.timestamps, features: detail.features },
+          mdl,
+          hrz,
+          incRain
+        );
+      } catch {
+        setApiConnected(false);
+        setBusy(false);
+      }
+    } else {
+      setActiveHistoricalDetail(null);
+      const payload = buildSyntheticPayload(scId);
+      await executeInferenceForPayload(payload, mdl, hrz, incRain);
     }
   }
 
   async function initializeRolling(epId: string, source: "historical" | "simulated" = rollingSource) {
-    setBusy(true);
     setSelectedRollingId(epId);
+    setBusy(true);
     try {
       let initWindow: PredictPayload;
       if (source === "historical") {
@@ -229,7 +252,7 @@ export default function Home() {
         initWindow = synthesizeTimeSeries(15.5, 16.0, 27.5, 29.5, 0.0);
       }
 
-      const out = await runAllInferenceForWindow(initWindow);
+      const out = await executeInferenceForPayload(initWindow, "lstm", "24h", false);
       const lstmRes = out?.cmpRes?.models.find((m) => m.model_id === "lstm") || out?.cmpRes?.models[0];
       if (lstmRes && out?.cmpRes) {
         setRollingHistory([
@@ -248,7 +271,6 @@ export default function Home() {
       }
     } catch {
       setApiConnected(false);
-    } finally {
       setBusy(false);
     }
   }
@@ -257,7 +279,7 @@ export default function Home() {
     if (!currentInput) return;
     setBusy(true);
     try {
-      const STEP_BATCH = 8; // +2 hours per click
+      const STEP_BATCH = 8;
       let newTs: string[];
       let newFeats: PredictPayload["features"];
 
@@ -286,10 +308,9 @@ export default function Home() {
 
       const stepRes = await stepRollingInference(currentInput, newTs, newFeats, rollingHistory);
       setRollingHistory(stepRes.history);
-      await runAllInferenceForWindow(stepRes.updated_window);
+      await executeInferenceForPayload(stepRes.updated_window, "lstm", "24h", false);
     } catch {
       setApiConnected(false);
-    } finally {
       setBusy(false);
     }
   }
@@ -300,23 +321,49 @@ export default function Home() {
       const valRes = await validatePhysicalConfig(cfgId);
       setConfigValidation(valRes);
       if (valRes.compatible && currentInput) {
-        setBusy(true);
-        await runAllInferenceForWindow({ ...currentInput, config_id: cfgId });
-        setBusy(false);
+        await executeInferenceForPayload(
+          { ...currentInput, config_id: cfgId },
+          executedModel,
+          executedHorizon,
+          showRainfallPanel,
+          customFutureRain,
+          cfgId
+        );
       }
     } catch {
       setApiConnected(false);
     }
   }
 
-  function handleModeChange(mode: InputMode) {
-    setInputMode(mode);
-    if (mode === "simulation") {
-      void triggerSimulation(selectedScenario);
-    } else if (mode === "historical") {
-      void triggerHistoricalReplay(selectedHistoricalId);
+  function handleChangeSelectedModel(next: ModelChoice) {
+    setSelectedModel(next);
+    if (next !== "lstm" && next !== "gru") {
+      setSelectedHorizon("24h");
+    }
+    setHasPendingChanges(true);
+  }
+
+  function handleToggleRainfallPanel(enabled: boolean) {
+    setShowRainfallPanel(enabled);
+    if (enabled && currentInput && isCompatible) {
+      setBusy(true);
+      void predictRainfallScenarios(currentInput, customFutureRain)
+        .then(setRainfallScenarios)
+        .catch(() => setApiConnected(false))
+        .finally(() => setBusy(false));
+    }
+  }
+
+  function handleUseModelFromComparison(model: ModelChoice) {
+    const nextHorizon: HorizonChoice = model === "lstm" || model === "gru" ? selectedHorizon : "24h";
+    setSelectedModel(model);
+    setSelectedHorizon(nextHorizon);
+    setDashboardMode("simulation");
+    setPage("Dashboard");
+    if (currentInput && isCompatible) {
+      void executeInferenceForPayload(currentInput, model, nextHorizon, showRainfallPanel);
     } else {
-      void initializeRolling(selectedRollingId, rollingSource);
+      void runSimulationPrediction({ model, horizon: nextHorizon });
     }
   }
 
@@ -336,35 +383,41 @@ export default function Home() {
       }
     });
     void fetchResearchBenchmarks().then(setBenchmarks);
-    void triggerSimulation("drought");
+    void runSimulationPrediction({
+      source: "historical",
+      histId: "HIST-001-DROUGHT",
+      model: "lstm",
+      horizon: "24h",
+      includeRain: false,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const activeNav = NAV_ITEMS.find((n) => n.label === page)!;
+  const activeInputLabel =
+    dashboardMode === "live"
+      ? `rolling-${selectedRollingId}`
+      : simSource === "historical"
+      ? selectedHistoricalId
+      : `synthetic-${selectedScenario}`;
 
   return (
     <main className="app">
       <aside className={`sidebar ${collapsed ? "collapsed" : ""} ${mobileOpen ? "open" : ""}`}>
         <div className="brand">
-          <span className="brand-icon"><Droplets size={22} /></span>
+          <span className="brand-icon" title="SoilCast — Smart Irrigation ML">
+            <Droplets size={19} />
+          </span>
           {!collapsed && (
             <div className="brand-text">
-              <b>Soil<span>Cast</span></b>
-              <small>RESEARCH &amp; DECISION PLATFORM</small>
+              <b>
+                Soil<span>Cast</span>
+              </b>
+              <small>Smart Irrigation ML</small>
             </div>
           )}
-          <button
-            className="collapse-btn"
-            onClick={() => setCollapsed(!collapsed)}
-            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            aria-label="Toggle sidebar collapse"
-          >
-            {collapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
-          </button>
         </div>
 
-        {!collapsed && <div className="nav-label">SIMULATION &amp; RESEARCH</div>}
-
-        <nav>
+        <nav aria-label="Primary navigation">
           {NAV_ITEMS.map(({ label, icon: Icon }) => (
             <button
               key={label}
@@ -374,89 +427,189 @@ export default function Home() {
                 setMobileOpen(false);
               }}
               title={collapsed ? label : undefined}
+              aria-label={label}
             >
-              <Icon size={18} />
+              <Icon size={18} style={{ flexShrink: 0 }} />
               {!collapsed && <span>{label}</span>}
-              {!collapsed && page === label && <i />}
             </button>
           ))}
         </nav>
 
-        {!collapsed && (
-          <div className="sidebar-bottom">
-            <div className="side-note">
-              <ShieldCheck size={18} />
-              <b>Module Separation</b>
-              <p>Forecasting engine predicts SM_50cm; agronomic decision layer interprets thresholds independently.</p>
+        <div className="sidebar-bottom">
+          {!collapsed && (
+            <div className="sidebar-meta">
+              Target: <b>SM_50cm (% VWC)</b>
+              <br />
+              15-min · 96-step window
             </div>
-          </div>
-        )}
+          )}
+          <button
+            className="collapse-btn"
+            onClick={() => setCollapsed((c) => !c)}
+            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          >
+            {collapsed ? (
+              <PanelLeftOpen size={17} />
+            ) : (
+              <>
+                <PanelLeftClose size={16} />
+                <span>Collapse Sidebar</span>
+              </>
+            )}
+          </button>
+        </div>
       </aside>
 
-      {mobileOpen && <button className="scrim" onClick={() => setMobileOpen(false)} aria-label="Close menu" />}
+      {mobileOpen && (
+        <button className="scrim" onClick={() => setMobileOpen(false)} aria-label="Close navigation menu" />
+      )}
 
       <section className={`main ${collapsed ? "sidebar-collapsed" : ""}`}>
         <header className="topbar">
-          <div className="crumb">
-            <button className="open-mobile" onClick={() => setMobileOpen(true)}><Menu size={18} /></button>
-            <span>SoilCast</span>
-            <i>/</i>
-            <b>{page}</b>
+          <div className="topbar-left">
+            <button
+              className="open-mobile"
+              onClick={() => setMobileOpen(true)}
+              aria-label="Open navigation menu"
+            >
+              <Menu size={17} />
+            </button>
+            <h1 className="topbar-title">{page}</h1>
           </div>
 
-          <div className="top-actions">
-            <span className={`api-pill ${apiConnected ? "connected" : "error"}`}>
-              <i />
-              {apiConnected ? "FastAPI Inference Connected" : "API Offline"}
-            </span>
+          <div className="topbar-right">
             <button
-              className="refresh"
-              disabled={busy}
-              onClick={() => {
-                if (inputMode === "simulation") void triggerSimulation(selectedScenario);
-                else if (inputMode === "historical") void triggerHistoricalReplay(selectedHistoricalId);
-                else void initializeRolling(selectedRollingId, rollingSource);
-              }}
+              type="button"
+              className={`status-pill ${isCompatible ? "" : "warn"}`}
+              onClick={() => setPage("Data & Configuration")}
+              title="Inspect or change physical sensor profile"
+              style={{ cursor: "pointer" }}
             >
-              <RefreshCw size={13} className={busy ? "spin" : ""} />
-              <span>Run Inference</span>
+              <i className="dot" />
+              {isCompatible ? "50 cm · 15-min Profile" : "Incompatible Profile"}
             </button>
+            <span className={`status-pill ${apiConnected ? "" : "error"}`}>
+              <i className="dot" />
+              {apiConnected ? "API Connected" : "API Offline"}
+            </span>
           </div>
         </header>
 
         <div className="content">
-          <div className="page-title">
-            <div>
-              <div className="eyebrow"><i /> DEEP LEARNING SMART IRRIGATION</div>
-              <h1>
-                {page === "Simulation & Inference" ? (
-                  <>Simulate &amp; Forecast.<br /><em>Root-Zone Precision.</em></>
-                ) : (
-                  page
-                )}
-              </h1>
-              <p>{activeNav.hint}</p>
-            </div>
-            <div className="tags">
-              <span><Droplets size={13} /> Target: <b>SM_50cm (% VWC)</b></span>
-              <span><Clock3 size={13} /> Cadence: <b>15 min (96 steps)</b></span>
-              <span><Layers size={13} /> Active Horizon: <b>{horizonChoice}</b></span>
-            </div>
-          </div>
+          {page === "Dashboard" && (
+            <DashboardView
+              busy={busy}
+              isCompatible={isCompatible}
+              configValidation={configValidation}
+              onNavigateDataConfig={() => setPage("Data & Configuration")}
+              dashboardMode={dashboardMode}
+              onChangeDashboardMode={(mode) => {
+                setDashboardMode(mode);
+                if (mode === "live") {
+                  void initializeRolling(selectedRollingId, rollingSource);
+                } else {
+                  void runSimulationPrediction();
+                }
+              }}
+              simSource={simSource}
+              onChangeSimSource={(src) => {
+                setSimSource(src);
+                setHasPendingChanges(true);
+              }}
+              historicalSamples={historicalSamples}
+              selectedHistoricalId={selectedHistoricalId}
+              onChangeHistoricalId={(id) => {
+                setSelectedHistoricalId(id);
+                setHasPendingChanges(true);
+              }}
+              activeHistoricalDetail={activeHistoricalDetail}
+              selectedScenario={selectedScenario}
+              onChangeScenario={(sc) => {
+                setSelectedScenario(sc);
+                setHasPendingChanges(true);
+              }}
+              customParams={{ sm50: customSM50, sm5: customSM5, t50: customT50, rain: customRain }}
+              selectedModel={selectedModel}
+              onChangeSelectedModel={handleChangeSelectedModel}
+              selectedHorizon={selectedHorizon}
+              onChangeSelectedHorizon={(h) => {
+                setSelectedHorizon(h);
+                setHasPendingChanges(true);
+              }}
+              decisionMode={decisionMode}
+              onChangeDecisionMode={setDecisionMode}
+              showRainfallPanel={showRainfallPanel}
+              onToggleRainfallPanel={handleToggleRainfallPanel}
+              customFutureRain={customFutureRain}
+              onChangeCustomFutureRain={setCustomFutureRain}
+              hasPendingChanges={hasPendingChanges}
+              onRunPrediction={() => {
+                if (dashboardMode === "live") {
+                  void initializeRolling(selectedRollingId, rollingSource);
+                } else {
+                  void runSimulationPrediction();
+                }
+              }}
+              onRunCustomRain={() => {
+                if (!currentInput || !isCompatible) return;
+                setBusy(true);
+                void predictRainfallScenarios(currentInput, customFutureRain)
+                  .then(setRainfallScenarios)
+                  .catch(() => setApiConnected(false))
+                  .finally(() => setBusy(false));
+              }}
+              rollingSource={rollingSource}
+              onChangeRollingSource={(src) => {
+                setRollingSource(src);
+                void initializeRolling(selectedRollingId, src);
+              }}
+              rollingEpisodes={rollingEpisodes}
+              selectedRollingId={selectedRollingId}
+              onSelectRollingEpisode={(id) => void initializeRolling(id, "historical")}
+              activeRollingDetail={activeRollingDetail}
+              rollingCursor={rollingCursor}
+              rollingSimStreamMode={rollingSimStreamMode}
+              onChangeRollingSimStreamMode={setRollingSimStreamMode}
+              rollingHistory={rollingHistory}
+              onStepRolling={() => void handleStepRolling()}
+              onResetRolling={() => void initializeRolling(selectedRollingId, rollingSource)}
+              executedModel={executedModel}
+              executedHorizon={executedHorizon}
+              currentInput={currentInput}
+              modelComparison={modelComparison}
+              multiHorizon={multiHorizon}
+              trajectory={trajectory}
+              rainfallScenarios={rainfallScenarios}
+            />
+          )}
 
-          {page === "Simulation & Inference" && (
-            <SimulationWorkspace
+          {page === "Model Comparison" && (
+            <ModelComparisonView
+              benchmarks={benchmarks}
+              activeModel={executedModel}
+              onUseModelOnDashboard={handleUseModelFromComparison}
+              liveModelComparison={modelComparison}
+              liveMultiHorizon={multiHorizon}
+            />
+          )}
+
+          {page === "Data & Configuration" && (
+            <DataConfigView
               busy={busy}
               physicalConfigs={physicalConfigs}
               selectedConfigId={selectedConfigId}
               configValidation={configValidation}
-              onSelectConfig={handleSelectConfig}
-              inputMode={inputMode}
-              onModeChange={handleModeChange}
-              selectedScenario={selectedScenario}
-              onSelectScenario={(sc) => {
-                setSelectedScenario(sc);
-                void triggerSimulation(sc);
+              onSelectConfig={(cfg) => void handleSelectConfig(cfg)}
+              historicalSamples={historicalSamples}
+              selectedHistoricalId={selectedHistoricalId}
+              isHistoricalActive={dashboardMode === "simulation" && simSource === "historical"}
+              onLoadHistoricalToDashboard={(id) => {
+                setSelectedHistoricalId(id);
+                setSimSource("historical");
+                setDashboardMode("simulation");
+                setPage("Dashboard");
+                void runSimulationPrediction({ source: "historical", histId: id });
               }}
               customSM50={customSM50}
               setCustomSM50={setCustomSM50}
@@ -466,84 +619,32 @@ export default function Home() {
               setCustomT50={setCustomT50}
               customRain={customRain}
               setCustomRain={setCustomRain}
-              onRunCustom={() => void triggerSimulation("custom")}
-              historicalSamples={historicalSamples}
-              selectedHistoricalId={selectedHistoricalId}
-              activeHistoricalDetail={activeHistoricalDetail}
-              onSelectHistorical={(id) => void triggerHistoricalReplay(id)}
-              rollingSource={rollingSource}
-              onChangeRollingSource={(src) => {
-                setRollingSource(src);
-                void initializeRolling(selectedRollingId, src);
+              onApplyPresetToSliders={(scId) => {
+                const sc = PRESET_SCENARIOS.find((s) => s.id === scId);
+                if (!sc) return;
+                setCustomSM50(sc.sm50);
+                setCustomSM5(sc.sm5);
+                setCustomT50(sc.t50);
+                setCustomT5(sc.t5);
+                setCustomRain(sc.rain);
               }}
-              rollingEpisodes={rollingEpisodes}
-              selectedRollingId={selectedRollingId}
-              activeRollingDetail={activeRollingDetail}
-              rollingCursor={rollingCursor}
-              rollingSimStreamMode={rollingSimStreamMode}
-              setRollingSimStreamMode={setRollingSimStreamMode}
-              rollingHistory={rollingHistory}
-              onSelectRollingEpisode={(id) => void initializeRolling(id, "historical")}
-              onStepRolling={() => void handleStepRolling()}
-              onResetRolling={() => void initializeRolling(selectedRollingId, rollingSource)}
-              modelChoice={modelChoice}
-              setModelChoice={setModelChoice}
-              horizonChoice={horizonChoice}
-              setHorizonChoice={setHorizonChoice}
-              decisionMode={decisionMode}
-              setDecisionMode={setDecisionMode}
-              currentInput={currentInput}
-              modelComparison={modelComparison}
-              multiHorizon={multiHorizon}
-              trajectory={trajectory}
-            />
-          )}
-
-          {page === "Scenario Comparison" && (
-            <ScenarioComparisonView
-              isCompatible={configValidation ? configValidation.compatible : true}
-              busy={busy}
-              customFutureRain={customFutureRain}
-              setCustomFutureRain={setCustomFutureRain}
-              onRunCustomRain={() => {
-                if (currentInput) {
-                  setBusy(true);
-                  void predictRainfallScenarios(currentInput, customFutureRain)
-                    .then(setRainfallScenarios)
-                    .finally(() => setBusy(false));
-                }
+              onApplySyntheticToDashboard={() => {
+                setSelectedScenario("custom");
+                setSimSource("synthetic");
+                setDashboardMode("simulation");
+                setPage("Dashboard");
+                void runSimulationPrediction({ source: "synthetic", scId: "custom" });
               }}
-              rainfallScenarios={rainfallScenarios}
-              modelComparison={modelComparison}
-              multiHorizon={multiHorizon}
-            />
-          )}
-
-          {page === "Research Evaluation" && <ResearchEvaluationView benchmarks={benchmarks} />}
-
-          {page === "Irrigation Guidance" && <IrrigationGuidanceView />}
-
-          {page === "Scenario Data" && (
-            <ScenarioDataView
               currentInput={currentInput}
-              label={
-                inputMode === "historical"
-                  ? selectedHistoricalId
-                  : inputMode === "rolling"
-                  ? `rolling-${selectedRollingId}`
-                  : selectedScenario
-              }
+              activeInputLabel={activeInputLabel}
             />
           )}
-
-          <footer>
-            <span><i><Droplets size={13} /></i> SOILCAST <b>/</b> SMART IRRIGATION RESEARCH &amp; DECISION SYSTEM</span>
-            <span>
-              <i style={{ width: "6px", height: "6px", borderRadius: "50%", background: "#38b58a", display: "inline-block" }} />
-              MODULES SEPARATED · ZERO HARDWARE REQUIRED
-            </span>
-          </footer>
         </div>
+
+        <footer className="app-footer">
+          <span>SoilCast — Deep Learning Soil Moisture Prediction (SM_50cm, IISc Berambadi)</span>
+          <span>Research &amp; Simulation Platform · No Physical Hardware Connected</span>
+        </footer>
       </section>
     </main>
   );

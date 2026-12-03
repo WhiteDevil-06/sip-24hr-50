@@ -22,10 +22,10 @@ All trained SoilCast models (`SoilMoistureLSTM`, `SoilMoistureGRU`, `XGBRegresso
 
 ## 2. Explicit Validation & Unsupported Setup Handling
 
-Universal sensor compatibility is **intentionally not claimed**. Instead, `validate_physical_configuration()` enforces exact feature names, sensor depths, measurement units, 15-minute sampling interval, and 96-step sequence length:
+Universal sensor compatibility is **intentionally not claimed** — sensor compatibility in SoilCast applies **exclusively to the single supported five-feature physical profile (`iisc-berambadi-5feat-15min`)**. `validate_physical_configuration()` enforces exact feature names, sensor depths (`50 cm` and `5 cm`), measurement units (`% VWC`, `degC`, `mm/15min`), 15-minute sampling interval, and 96-step sequence length:
 - **`GET /api/v1/physical-configs`:** Exposes the supported setup, two illustrative unsupported setups (`shallow-30cm-hourly`, `raw-ratio-units-15min`), and explicit adaptation guidance.
 - **`POST /api/v1/physical-configs/validate`:** Inspects any proposed configuration and itemizes exact mismatches (`Depth mismatch`, `Unit mismatch`, `Unsupported sampling interval`, `Missing required sensor features`).
-- **`POST /api/v1/predict` (`config_id` check):** Rejects incompatible configurations with **HTTP 422** and an explicit explanation **before** scaling or PyTorch model execution.
+- **Inference Compatibility Guard (`config_id` check):** Enforced across `POST /api/v1/predict`, `POST /api/v1/predict/rolling-step` (preserving `config_id` on `updated_window`), and all Phase 7 research endpoints (`/compare-models`, `/multi-horizon`, `/trajectory`, `/rainfall-scenarios`), rejecting incompatible configurations with **HTTP 422** and an explicit explanation **before** scaling or model execution.
 
 ### Why Adaptation & Retraining Are Required for Other Setups
 Deploying SoilCast at a site with different depths (e.g., 30 cm instead of 50 cm), fractional units (`m3/m3` instead of `% VWC`), fewer sensors, or hourly cadence requires:

@@ -31,7 +31,9 @@ All four models were evaluated under identical, leakage-free conditions:
 | **Multivariate GRU** | 0.7152 | 1.3488 | 0.8470 | 40,705 params | 27,714.45* | 16,957.35 | 9.9214 |
 | **Multivariate XGBoost** | 0.8505 | 1.4984 | 0.8112 | 73 trees (`depth=4`, 81 feats) | **18.14** | 56.17 | 4.7123 |
 
-*\*Note: GRU wall-clock time included host system sleep/idle duration during the run; actual active CPU epoch time was ~2–3 min/epoch (comparable to `gru_h96` at 747.2s total for 7 epochs).*
+*\*Methodological Timing & Latency Caveats (Audit-Verified):*
+1. **GRU Training Duration Contamination:** `gru_best.pt` wall-clock `train_time_sec = 27,714.45s` reflects host machine sleep/idle suspension during execution rather than active compute time (`gru_h96` completed 7 epochs in `747.2s` active CPU time). Do not interpret `27,714.45s` as true computational training cost.
+2. **Incomparable Inference Latency Scope:** Reported latencies were measured with asymmetric scopes across model families — LSTM (`1.5005 ms`) and GRU (`9.9214 ms`) single-sample timings include 5 warm-up passes on pre-scaled tensors (`model(x_t)` only), whereas XGBoost single-sample (`4.7123 ms`) includes on-the-fly `build_xgboost_features()` extraction with zero warm-up passes, while XGBoost batch inference (`56.17 ms` over `52,014` samples) excludes feature extraction entirely. Raw latency figures across neural and tree models are therefore not apples-to-apples benchmarks.
 
 ### Key Regression Observations
 1. **Multivariate LSTM achieves the lowest RMSE (`1.2798%`) and highest $R^2$ (`0.8623`)**, reducing squared-error variance by ~10% RMSE compared to Persistence (`1.4206%`).
@@ -52,6 +54,7 @@ All four models were evaluated under identical, leakage-free conditions:
 - **Why Persistence has low overall MAE:** 54.1% of the test set (`28,153` windows) is `steady_dry`, where Persistence gets `0.4081%` RMSE. During `rapid_transitions`, Persistence collapses (`3.4296%` RMSE, $R^2 = 0.2296$).
 - **LSTM wins on Rainfall Events (`1.5153%` RMSE):** Best captures delayed 6–18h vertical infiltration from surface rain to 50 cm.
 - **XGBoost wins on Rapid Transitions (`2.8102%` RMSE, $R^2 = 0.4827$):** Tree splits on `SM_50cm_min_6h`, `SM_50cm_min_12h`, and `Temp_grad_mean_24h` react sharply to rapid shifts, though at the cost of step-function noise in `steady_dry` (`1.0094%` RMSE).
+- **Non-Disjoint Regime Overlap Disclosure:** `rainfall_events` ($\sum \text{Rain}_{24\text{h}} > 0\text{ mm}$, $N=19,281$) and `rapid_transitions` ($|y_{t+96} - y_t| > 1.0\%$, $N=8,261$) are **not mutually exclusive** and overlap on **`3,681` test windows** ($19,281 + 8,261 + 28,153 - 3,681 = 52,014$). Regime metrics represent conditional performance on overlapping hydrological subsets rather than a disjoint partition.
 
 ---
 

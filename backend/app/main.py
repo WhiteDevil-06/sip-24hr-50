@@ -336,8 +336,7 @@ def predict_rolling_step(body: RollingStepRequest) -> RollingStepResponse:
     Advance a 96-step rolling observation window with newly arrived observations,
     execute frozen PyTorch inference (no retraining), and preserve prediction history.
     """
-    if not is_loaded():
-        raise HTTPException(status_code=503, detail=f"Model not initialized: {load_error()}")
+    _assert_ready_and_compatible(body.current_window.config_id)
 
     try:
         updated_ts, updated_feats = advance_rolling_window(
@@ -346,7 +345,11 @@ def predict_rolling_step(body: RollingStepRequest) -> RollingStepResponse:
             new_timestamps=body.new_timestamps,
             new_features=body.new_features,
         )
-        updated_req = PredictRequest(timestamps=updated_ts, features=updated_feats)
+        updated_req = PredictRequest(
+            config_id=body.current_window.config_id,
+            timestamps=updated_ts,
+            features=updated_feats,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
 
