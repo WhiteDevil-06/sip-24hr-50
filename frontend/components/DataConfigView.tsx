@@ -16,41 +16,17 @@ import type {
   PredictPayload,
   ValidateConfigResponse,
 } from "../lib/api";
-import {
-  DEFAULT_HISTORICAL_SUMMARIES,
-  PRESET_SCENARIOS,
-  type ScenarioKey,
-} from "./types";
+import { DEFAULT_HISTORICAL_SUMMARIES } from "./types";
 
 interface Props {
   busy: boolean;
-  // Physical Profile & Validation (Phase 6)
   physicalConfigs: PhysicalConfigsResponse | null;
   selectedConfigId: string;
   configValidation: ValidateConfigResponse | null;
   onSelectConfig: (cfgId: string) => void;
-
-  // Historical Dataset Selection
   historicalSamples: HistoricalSampleSummary[];
   selectedHistoricalId: string;
-  isHistoricalActive: boolean;
-  onLoadHistoricalToDashboard: (sampleId: string) => void;
-
-  // Synthetic Configuration
-  customSM50: number;
-  setCustomSM50: (v: number) => void;
-  customSM5: number;
-  setCustomSM5: (v: number) => void;
-  customT50: number;
-  setCustomT50: (v: number) => void;
-  customT5: number;
-  setCustomT5: (v: number) => void;
-  customRain: number;
-  setCustomRain: (v: number) => void;
-  onApplyPresetToSliders: (sc: ScenarioKey) => void;
-  onApplySyntheticToDashboard: () => void;
-
-  // Active 96-step Input Preview
+  onLoadHistoricalToSimulation: (sampleId: string) => void;
   currentInput: PredictPayload | null;
   activeInputLabel: string;
 }
@@ -63,31 +39,18 @@ export default function DataConfigView({
   onSelectConfig,
   historicalSamples,
   selectedHistoricalId,
-  isHistoricalActive,
-  onLoadHistoricalToDashboard,
-  customSM50,
-  setCustomSM50,
-  customSM5,
-  setCustomSM5,
-  customT50,
-  setCustomT50,
-  customT5,
-  setCustomT5,
-  customRain,
-  setCustomRain,
-  onApplyPresetToSliders,
-  onApplySyntheticToDashboard,
+  onLoadHistoricalToSimulation,
   currentInput,
   activeInputLabel,
 }: Props) {
-  const [builderTab, setBuilderTab] = useState<"historical" | "synthetic">("historical");
   const [searchQuery, setSearchQuery] = useState("");
   const [sortAsc, setSortAsc] = useState(true);
   const [tablePage, setTablePage] = useState(1);
   const PAGE_SIZE = 25;
 
   const isCompatible = configValidation ? configValidation.compatible : true;
-  const samples = historicalSamples.length > 0 ? historicalSamples : DEFAULT_HISTORICAL_SUMMARIES;
+  const samples =
+    historicalSamples.length > 0 ? historicalSamples : DEFAULT_HISTORICAL_SUMMARIES;
 
   const allRows = useMemo(() => {
     if (!currentInput) return [];
@@ -109,7 +72,9 @@ export default function DataConfigView({
         rain: currentInput.features.Precipitation[i],
       });
     }
-    const filtered = rows.filter((r) => r.time.includes(searchQuery) || r.fullTs.includes(searchQuery));
+    const filtered = rows.filter(
+      (r) => r.time.includes(searchQuery) || r.fullTs.includes(searchQuery)
+    );
     return sortAsc ? filtered : filtered.reverse();
   }, [currentInput, searchQuery, sortAsc]);
 
@@ -138,9 +103,13 @@ export default function DataConfigView({
 
   function exportCsv() {
     if (!allRows.length) return;
-    const header = "Step,Time,Full_Timestamp,SM_50cm_Percent,SM_5cm_Percent,Temp_50cm_C,Temp_5cm_C,Precipitation_mm\n";
+    const header =
+      "Step,Time,Full_Timestamp,SM_50cm_Percent,SM_5cm_Percent,Temp_50cm_C,Temp_5cm_C,Precipitation_mm\n";
     const body = allRows
-      .map((r) => `${r.step},${r.time},${r.fullTs},${r.sm50},${r.sm5},${r.temp50},${r.temp5},${r.rain}`)
+      .map(
+        (r) =>
+          `${r.step},${r.time},${r.fullTs},${r.sm50},${r.sm5},${r.temp50},${r.temp5},${r.rain}`
+      )
       .join("\n");
     const blob = new Blob([header + body], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
@@ -159,7 +128,7 @@ export default function DataConfigView({
           <div>
             <h2 className="card-title">A. Physical Sensor Profile &amp; Compatibility</h2>
             <p className="card-sub">
-              SoilCast models are strictly validated against the 5-feature, 15-minute, 96-step (24h) IISc Berambadi profile.
+              SoilCast models are strictly validated against the 5-feature, 15-minute, 96-step (24h) IISc Berambadi sensor contract.
             </p>
           </div>
           <span className={`status-pill ${isCompatible ? "" : "warn"}`}>
@@ -171,7 +140,9 @@ export default function DataConfigView({
         <div className="two-col-grid" style={{ alignItems: "start" }}>
           <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
             <div className="control-group">
-              <label className="control-label" htmlFor="cfg-select">Active Sensor Configuration</label>
+              <label className="control-label" htmlFor="cfg-select">
+                Active Sensor Configuration
+              </label>
               <select
                 id="cfg-select"
                 className="select-input"
@@ -191,9 +162,15 @@ export default function DataConfigView({
                   </>
                 ) : (
                   <>
-                    <option value="iisc-berambadi-5feat-15min">✓ IISc Berambadi 5-Sensor Profile (50 cm, 15-min)</option>
-                    <option value="shallow-30cm-hourly">✗ Unsupported: Shallow 30 cm Station (Hourly)</option>
-                    <option value="raw-ratio-units-15min">✗ Unsupported: Volumetric Fraction Units (m3/m3)</option>
+                    <option value="iisc-berambadi-5feat-15min">
+                      ✓ IISc Berambadi 5-Sensor Profile (50 cm, 15-min)
+                    </option>
+                    <option value="shallow-30cm-hourly">
+                      ✗ Unsupported: Shallow 30 cm Station (Hourly)
+                    </option>
+                    <option value="raw-ratio-units-15min">
+                      ✗ Unsupported: Volumetric Fraction Units (m3/m3)
+                    </option>
                   </>
                 )}
               </select>
@@ -203,7 +180,7 @@ export default function DataConfigView({
               <div className="notice success">
                 <ShieldCheck size={16} style={{ flexShrink: 0, marginTop: "2px" }} />
                 <div>
-                  <b>Validated Contract:</b> 15-minute sampling cadence · 96-step rolling window (24h history) · target <code className="inline-code">SM_50cm</code> (% VWC). Compatibility applies exclusively to this 5-feature profile.
+                  <b>Validated Contract:</b> 15-minute sampling interval · 96 observations (24-hour window) · target <code className="inline-code">SM_50cm</code> (% VWC). Compatibility applies exclusively to this five-feature IISc Berambadi profile.
                 </div>
               </div>
             ) : (
@@ -233,16 +210,18 @@ export default function DataConfigView({
                 </tr>
               </thead>
               <tbody>
-                {(physicalConfigs?.supported.sensors ?? [
-                  { feature: "SM_50cm", depth_cm: 50, unit: "% VWC", role: "Target + input" },
-                  { feature: "SM_5cm", depth_cm: 5, unit: "% VWC", role: "Surface moisture" },
-                  { feature: "Temp_50cm", depth_cm: 50, unit: "degC", role: "Root temperature" },
-                  { feature: "Temp_5cm", depth_cm: 5, unit: "degC", role: "Surface temperature" },
-                  { feature: "Precipitation", depth_cm: 0, unit: "mm/15min", role: "Rainfall" },
-                ]).map((s) => (
+                {(
+                  physicalConfigs?.supported.sensors ?? [
+                    { feature: "SM_50cm", depth_cm: 50, unit: "% VWC", role: "Target + input" },
+                    { feature: "SM_5cm", depth_cm: 5, unit: "% VWC", role: "Surface moisture" },
+                    { feature: "Temp_50cm", depth_cm: 50, unit: "°C", role: "Root temperature" },
+                    { feature: "Temp_5cm", depth_cm: 5, unit: "°C", role: "Surface temperature" },
+                    { feature: "Precipitation", depth_cm: 0, unit: "mm / 15 min", role: "Rainfall" },
+                  ]
+                ).map((s) => (
                   <tr key={s.feature}>
                     <td><b>{s.feature}</b></td>
-                    <td>{s.depth_cm} cm</td>
+                    <td>{s.depth_cm === 0 ? "Surface" : `${s.depth_cm} cm`}</td>
                     <td>{s.unit}</td>
                     <td>15 min · 96 steps</td>
                   </tr>
@@ -253,166 +232,103 @@ export default function DataConfigView({
         </div>
       </section>
 
-      {/* B. Input Dataset & Synthetic Configuration */}
-      <section className="card" role="region" aria-label="Input builder">
+      {/* B. Historical IISc Berambadi Episodes */}
+      <section className="card" role="region" aria-label="Historical IISc Berambadi episodes">
         <div className="card-head">
           <div>
-            <h2 className="card-title">B. Input Builder (Historical &amp; Synthetic)</h2>
-            <p className="card-sub">Select an archived 2024 IISc test episode or configure a custom synthetic 96-step input profile</p>
-          </div>
-          <div className="segmented">
-            <button
-              className={`seg-btn ${builderTab === "historical" ? "active" : ""}`}
-              onClick={() => setBuilderTab("historical")}
-            >
-              Historical 2024 Episodes
-            </button>
-            <button
-              className={`seg-btn ${builderTab === "synthetic" ? "active" : ""}`}
-              onClick={() => setBuilderTab("synthetic")}
-            >
-              Synthetic Tuner
-            </button>
+            <h2 className="card-title">B. Historical 2024 IISc Berambadi Episodes</h2>
+            <p className="card-sub">
+              Select a recorded 2024 field observation window from the held-out test set to inspect or run in Simulation.
+            </p>
           </div>
         </div>
 
-        {builderTab === "historical" ? (
-          <div className="table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Sample ID</th>
-                  <th>Episode</th>
-                  <th>Input End</th>
-                  <th>Start SM</th>
-                  <th>Actual +24h SM</th>
-                  <th>24h Rain</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {samples.map((s) => {
-                  const isActive = isHistoricalActive && selectedHistoricalId === s.id;
-                  return (
-                    <tr key={s.id} style={isActive ? { background: "var(--primary-soft)" } : undefined}>
-                      <td><b>{s.id}</b></td>
-                      <td>
-                        <div style={{ fontWeight: 600 }}>{s.title}</div>
-                        <small style={{ color: "var(--muted)" }}>{s.description}</small>
-                      </td>
-                      <td>{s.input_end.slice(0, 16)}</td>
-                      <td>{s.current_sm_50cm.toFixed(1)}%</td>
-                      <td>{s.actual_future_sm_50cm.toFixed(1)}%</td>
-                      <td>{s.historical_rain_24h_mm.toFixed(1)} mm</td>
-                      <td>
-                        <button
-                          className="btn-secondary"
-                          disabled={busy || !isCompatible}
-                          onClick={() => onLoadHistoricalToDashboard(s.id)}
-                        >
-                          Load <ArrowRight size={12} />
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-            <div className="notice info">
-              <span>
-                <b>Synthetic Input Notice:</b> Sliders generate a mathematically synthesized 96-step profile for controlled testing. They are <b>not</b> live field sensor readings.
-              </span>
-            </div>
-
-            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
-              <span className="control-label" style={{ marginRight: "4px" }}>Quick Presets:</span>
-              {PRESET_SCENARIOS.filter((p) => p.id !== "custom").map((p) => (
-                <button
-                  key={p.id}
-                  className="btn-secondary"
-                  onClick={() => onApplyPresetToSliders(p.id)}
-                >
-                  {p.title}
-                </button>
-              ))}
-            </div>
-
-            <div className="slider-grid">
-              <div className="slider-field">
-                <label>
-                  <span>Root Moisture (50 cm)</span>
-                  <b>{customSM50.toFixed(1)}% VWC</b>
-                </label>
-                <input type="range" min="8" max="40" step="0.5" value={customSM50} onChange={(e) => setCustomSM50(Number(e.target.value))} />
-              </div>
-              <div className="slider-field">
-                <label>
-                  <span>Surface Moisture (5 cm)</span>
-                  <b>{customSM5.toFixed(1)}% VWC</b>
-                </label>
-                <input type="range" min="5" max="45" step="0.5" value={customSM5} onChange={(e) => setCustomSM5(Number(e.target.value))} />
-              </div>
-              <div className="slider-field">
-                <label>
-                  <span>Soil Temperature (50 cm)</span>
-                  <b>{customT50.toFixed(1)} °C</b>
-                </label>
-                <input type="range" min="18" max="35" step="0.5" value={customT50} onChange={(e) => setCustomT50(Number(e.target.value))} />
-              </div>
-              <div className="slider-field">
-                <label>
-                  <span>Surface Temperature (5 cm)</span>
-                  <b>{customT5.toFixed(1)} °C</b>
-                </label>
-                <input type="range" min="15" max="40" step="0.5" value={customT5} onChange={(e) => setCustomT5(Number(e.target.value))} />
-              </div>
-              <div className="slider-field">
-                <label>
-                  <span>Past 24h Rainfall</span>
-                  <b>{customRain.toFixed(0)} mm</b>
-                </label>
-                <input type="range" min="0" max="40" step="1" value={customRain} onChange={(e) => setCustomRain(Number(e.target.value))} />
-              </div>
-            </div>
-
-            <div style={{ display: "flex", justifyContent: "flex-end" }}>
-              <button
-                className="btn-primary"
-                disabled={busy || !isCompatible}
-                onClick={onApplySyntheticToDashboard}
-              >
-                Apply &amp; Run on Dashboard <ArrowRight size={13} />
-              </button>
-            </div>
-          </div>
-        )}
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Sample ID</th>
+                <th>Episode</th>
+                <th>Input End</th>
+                <th>Current SM</th>
+                <th>Actual +24h SM</th>
+                <th>24h Rain</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {samples.map((s) => {
+                const isActive = selectedHistoricalId === s.id;
+                return (
+                  <tr key={s.id} style={isActive ? { background: "var(--primary-soft)" } : undefined}>
+                    <td><b>{s.id}</b></td>
+                    <td>
+                      <div style={{ fontWeight: 600 }}>{s.title}</div>
+                      <small style={{ color: "var(--muted)" }}>{s.description}</small>
+                    </td>
+                    <td>{s.input_end.slice(0, 16)}</td>
+                    <td>{s.current_sm_50cm.toFixed(1)}%</td>
+                    <td>{s.actual_future_sm_50cm.toFixed(1)}%</td>
+                    <td>{s.historical_rain_24h_mm.toFixed(1)} mm</td>
+                    <td>
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        disabled={busy || !isCompatible}
+                        onClick={() => onLoadHistoricalToSimulation(s.id)}
+                      >
+                        Simulate <ArrowRight size={12} />
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       </section>
 
-      {/* C. Active 96-Step Input Observation Preview */}
+      {/* C. Active 96-Step Historical Observation Preview */}
       <section className="card" role="region" aria-label="96-step observation preview">
         <div className="card-head">
           <div>
             <h2 className="card-title">C. Observation Preview — 96 Steps ({activeInputLabel})</h2>
-            <p className="card-sub">Inspect, filter, sort, and export the exact 24-hour 15-minute observation sequence passed to the model</p>
+            <p className="card-sub">
+              Inspect, filter, sort, and export the exact recorded 24-hour 15-minute observation sequence passed to the model.
+            </p>
           </div>
-          <button className="btn-secondary" onClick={exportCsv} disabled={allRows.length === 0}>
+          <button type="button" className="btn-secondary" onClick={exportCsv} disabled={allRows.length === 0}>
             <Download size={13} /> Export CSV ({allRows.length} rows)
           </button>
         </div>
 
         {windowStats && (
           <div className="summary-strip tabular">
-            <span>SM_50cm Range: <b>{windowStats.minSm50.toFixed(2)}% – {windowStats.maxSm50.toFixed(2)}%</b></span>
-            <span>Mean Temp_50cm: <b>{windowStats.meanT50.toFixed(1)} °C</b></span>
-            <span>Total 24h Rainfall: <b>{windowStats.totalRain.toFixed(1)} mm</b></span>
+            <span>
+              SM_50cm Range: <b>{windowStats.minSm50.toFixed(2)}% – {windowStats.maxSm50.toFixed(2)}%</b>
+            </span>
+            <span>
+              Mean Temp_50cm: <b>{windowStats.meanT50.toFixed(1)} °C</b>
+            </span>
+            <span>
+              Total 24h Rainfall: <b>{windowStats.totalRain.toFixed(1)} mm</b>
+            </span>
           </div>
         )}
 
         <div style={{ display: "flex", gap: "10px", marginBottom: "12px", alignItems: "center", flexWrap: "wrap" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "8px", padding: "6px 10px", border: "1px solid var(--border)", borderRadius: "8px", background: "#fff", minWidth: "220px" }}>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "8px",
+              padding: "6px 10px",
+              border: "1px solid var(--border)",
+              borderRadius: "8px",
+              background: "#fff",
+              minWidth: "220px",
+            }}
+          >
             <Search size={14} color="#64748b" />
             <input
               value={searchQuery}
@@ -421,7 +337,7 @@ export default function DataConfigView({
               style={{ border: 0, outline: 0, fontSize: "12px", width: "100%" }}
             />
           </div>
-          <button className="btn-secondary" onClick={() => setSortAsc((s) => !s)}>
+          <button type="button" className="btn-secondary" onClick={() => setSortAsc((s) => !s)}>
             Sort: {sortAsc ? "Oldest First ↑" : "Newest First ↓"}
           </button>
           <span className="card-sub" style={{ marginLeft: "auto" }}>
@@ -451,34 +367,42 @@ export default function DataConfigView({
                   <td>{r.sm5.toFixed(2)}%</td>
                   <td>{r.temp50.toFixed(1)}°C</td>
                   <td>{r.temp5.toFixed(1)}°C</td>
-                  <td style={{ color: r.rain > 0 ? "#2563eb" : "var(--muted)" }}>
-                    {r.rain > 0 ? `${r.rain.toFixed(1)} mm` : "—"}
+                  <td style={{ color: r.rain > 0 ? "#2563eb" : "var(--muted)", fontWeight: r.rain > 0 ? 700 : 400 }}>
+                    {r.rain.toFixed(2)} mm
                   </td>
                 </tr>
               ))}
+              {paginatedRows.length === 0 && (
+                <tr>
+                  <td colSpan={7} style={{ textAlign: "center", color: "var(--muted)", padding: "20px" }}>
+                    No observations match the current filter.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
 
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "12px", paddingTop: "10px", borderTop: "1px solid #f1f5f9", fontSize: "12px", color: "var(--muted)" }}>
-          <span>
-            Showing {allRows.length > 0 ? (tablePage - 1) * PAGE_SIZE + 1 : 0}–{Math.min(tablePage * PAGE_SIZE, allRows.length)} of {allRows.length}
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "12px" }}>
+          <span className="card-sub">
+            Page <b>{tablePage}</b> of <b>{totalPages}</b>
           </span>
-          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+          <div style={{ display: "flex", gap: "8px" }}>
             <button
+              type="button"
               className="btn-secondary"
-              disabled={tablePage === 1}
+              disabled={tablePage <= 1}
               onClick={() => setTablePage((p) => Math.max(1, p - 1))}
             >
-              <ChevronLeft size={13} /> Prev
+              <ChevronLeft size={14} /> Prev
             </button>
-            <span className="tabular">Page {tablePage} / {totalPages}</span>
             <button
+              type="button"
               className="btn-secondary"
               disabled={tablePage >= totalPages}
               onClick={() => setTablePage((p) => Math.min(totalPages, p + 1))}
             >
-              Next <ChevronRight size={13} />
+              Next <ChevronRight size={14} />
             </button>
           </div>
         </div>
