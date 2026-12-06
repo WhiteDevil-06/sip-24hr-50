@@ -80,6 +80,25 @@ def get_multi_horizon_model(arch: str = "gru") -> torch.nn.Module:
     return _cache[key]
 
 
+def get_multi_horizon_xgb_models() -> Dict[str, xgb.XGBRegressor]:
+    """Lazy-load all 7 trained direct-horizon XGBoost models (1h..48h) without retraining."""
+    key = "phase2_xgb_all"
+    if key not in _cache:
+        from experiments.multi_horizon.dataset import HORIZONS
+
+        models: Dict[str, xgb.XGBRegressor] = {}
+        ckpt_dir = EXPERIMENTS_DIR / "multi_horizon" / "checkpoints"
+        for lbl, _ in HORIZONS:
+            ckpt = ckpt_dir / f"xgb_{lbl}.json"
+            if not ckpt.exists():
+                raise FileNotFoundError(f"Multi-horizon XGBoost checkpoint missing: {ckpt}")
+            reg = xgb.XGBRegressor()
+            reg.load_model(str(ckpt))
+            models[lbl] = reg
+        _cache[key] = models
+    return _cache[key]
+
+
 def get_trajectory_model(arch: str = "gru") -> torch.nn.Module:
     key = f"phase3_traj_{arch}"
     if key not in _cache:

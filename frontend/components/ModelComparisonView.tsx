@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ArrowRight, ChevronDown, ChevronUp } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import {
   Bar,
   BarChart,
@@ -14,15 +14,12 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import type { CompareModelsResponse, MultiHorizonResponse } from "../lib/api";
 import type { ModelChoice } from "./types";
 
 interface Props {
   benchmarks: Record<string, any> | null;
   activeModel: ModelChoice;
   onUseModelOnDashboard: (model: ModelChoice) => void;
-  liveModelComparison: CompareModelsResponse | null;
-  liveMultiHorizon: MultiHorizonResponse | null;
 }
 
 const MODEL_KEYS: { key: ModelChoice; short: string; color: string }[] = [
@@ -32,27 +29,47 @@ const MODEL_KEYS: { key: ModelChoice; short: string; color: string }[] = [
   { key: "persistence", short: "Persistence", color: "#d97706" },
 ];
 
+const METRIC_DEFINITIONS: { term: string; text: string }[] = [
+  { term: "MAE", text: "Average absolute difference between predicted and actual soil moisture (% VWC)." },
+  { term: "RMSE", text: "Prediction error metric that penalizes larger errors more heavily (% VWC)." },
+  { term: "R²", text: "Proportion of variance in observed soil moisture explained by the model." },
+  { term: "Precision", text: "Share of predicted irrigation alerts (< 18% VWC) that correspond to real deficit events." },
+  { term: "Recall", text: "Share of actual irrigation-deficit events correctly detected by the model." },
+  { term: "F1-score", text: "Harmonic mean balancing Precision and Recall into a single classification score." },
+  { term: "False Positives (FP)", text: "Unnecessary irrigation alerts issued when moisture stayed at or above 18% VWC." },
+  { term: "False Negatives (FN)", text: "Missed deficit events where moisture dropped below 18% VWC without an alert." },
+  { term: "Onset Recall", text: "Share of new drying transitions (starting ≥ 18% and crossing < 18% VWC) caught by the model." },
+];
+
+function computeBalancedAccuracy(dm: any): number | null {
+  if (!dm) return null;
+  const tp = Number(dm.tp);
+  const fn = Number(dm.fn_missed_events ?? dm.fn_missed_irrigation);
+  const tn = Number(dm.tn);
+  const fp = Number(dm.fp_false_alerts);
+  if ([tp, fn, tn, fp].some((v) => !Number.isFinite(v))) return null;
+  const tpr = tp + fn > 0 ? tp / (tp + fn) : 0;
+  const tnr = tn + fp > 0 ? tn / (tn + fp) : 0;
+  return (tpr + tnr) / 2;
+}
+
 export default function ModelComparisonView({
   benchmarks,
   activeModel,
   onUseModelOnDashboard,
-  liveModelComparison,
-  liveMultiHorizon,
 }: Props) {
-  const [p1ChartMetric, setP1ChartMetric] = useState<"error" | "r2" | "decision">("error");
-  const [p2Metric, setP2Metric] = useState<"rmse" | "r2">("rmse");
-  const [p2View, setP2View] = useState<"chart" | "table">("chart");
-  const [openSection, setOpenSection] = useState<string | null>(null);
+  const [chartMetric, setChartMetric] = useState<"error" | "r2" | "decision">("error");
+  const [mhMetric, setMhMetric] = useState<"rmse" | "r2">("rmse");
+  const [mhView, setMhView] = useState<"chart" | "table">("chart");
 
-  const p1 = benchmarks?.phase1_model_comparison;
-  const p2 = benchmarks?.phase2_multi_horizon;
-  const p3 = benchmarks?.phase3_forecast_window;
-  const p4 = benchmarks?.phase4_rainfall_scenarios;
+  const bench24h = benchmarks?.phase1_model_comparison;
+  const benchMulti = benchmarks?.phase2_multi_horizon;
+  const benchDecision = benchmarks?.phase3_forecast_window;
 
-  const p1BarData = useMemo(() => {
-    if (!p1?.models) return [];
+  const barData = useMemo(() => {
+    if (!bench24h?.models) return [];
     return MODEL_KEYS.map(({ key, short }) => {
-      const m = p1.models[key];
+      const m = bench24h.models[key];
       return {
         name: short,
         MAE: m.test_metrics.mae,
@@ -64,100 +81,133 @@ export default function ModelComparisonView({
         OnsetRecall: Number((m.decision_metrics.onset_crossing_recall * 100).toFixed(2)),
       };
     });
-  }, [p1]);
+  }, [bench24h]);
 
-  const p2ChartData = useMemo(() => {
-    if (!p2?.horizons || !p2?.models) return [];
-    return p2.horizons.map((h: any) => ({
+  const multiHorizonChartData = useMemo(() => {
+    if (!benchMulti?.horizons || !benchMulti?.models) return [];
+    return benchMulti.horizons.map((h: any) => ({
       horizon: h.label,
-      LSTM: p2.models.lstm.horizons[h.label]?.[p2Metric],
-      GRU: p2.models.gru.horizons[h.label]?.[p2Metric],
-      XGBoost: p2.models.xgboost.horizons[h.label]?.[p2Metric],
-      Persistence: p2.models.persistence.horizons[h.label]?.[p2Metric],
+      LSTM: benchMulti.models.lstm.horizons[h.label]?.[mhMetric],
+      GRU: benchMulti.models.gru.horizons[h.label]?.[mhMetric],
+      XGBoost: benchMulti.models.xgboost.horizons[h.label]?.[mhMetric],
+      Persistence: benchMulti.models.persistence.horizons[h.label]?.[mhMetric],
     }));
-  }, [p2, p2Metric]);
-
-  const toggleAccordion = (id: string) => {
-    setOpenSection((prev) => (prev === id ? null : id));
-  };
+  }, [benchMulti, mhMetric]);
 
   if (!benchmarks) {
     return (
       <div className="card">
-        <p className="card-sub">Loading verified held-out research benchmarks (2024–2025, N = 52,014 windows)...</p>
+        <p className="card-sub">Loading verified held-out benchmark results (IISc Berambadi 2024–2025 test set)...</p>
       </div>
     );
   }
 
   return (
     <>
-      {/* Section A: Model Performance Overview (4 Balanced Cards, No Universal Winner) */}
-      <section className="four-col-grid" aria-label="Model performance overview">
-        <div className="kpi-card">
-          <span className="kpi-label">Multivariate LSTM</span>
-          <div className="kpi-value" style={{ fontSize: "16px", color: "var(--primary-hover)" }}>
-            Best Overall RMSE &amp; Rain
+      {/* Section A — Model Overview */}
+      <section className="card" role="region" aria-label="Model overview">
+        <div className="card-head">
+          <div>
+            <h2 className="card-title">Model Overview</h2>
+            <p className="card-sub">
+              Four benchmark models evaluated on the held-out 2024–2025 IISc Berambadi test set (N = 52,014 windows). No single model dominates every objective — strengths vary across overall accuracy, rainfall response, rapid transitions, irrigation-event detection, and forecast horizon.
+            </p>
           </div>
-          <span className="kpi-meta tabular">24h RMSE 1.2798% · R² 0.8623 · Rain RMSE 1.5153%</span>
         </div>
-        <div className="kpi-card">
-          <span className="kpi-label">Multivariate GRU</span>
-          <div className="kpi-value" style={{ fontSize: "16px", color: "#2563eb" }}>
-            Best Onset Recall &amp; 15–48h
+
+        <div className="four-col-grid">
+          <div className="kpi-card">
+            <span className="kpi-label">Multivariate LSTM</span>
+            <div className="kpi-value" style={{ fontSize: "15.5px", color: "var(--primary-hover)" }}>
+              Overall Accuracy &amp; Rain Events
+            </div>
+            <p style={{ margin: "4px 0 0", fontSize: "12px", color: "#475569", lineHeight: 1.45 }}>
+              2-layer recurrent sequence model capturing long-range soil-moisture dynamics. Achieves the lowest 24h overall RMSE (1.2798%) and strongest rainfall-event RMSE (1.5153%).
+            </p>
           </div>
-          <span className="kpi-meta tabular">89.17% onset recall · 1.2689% 24h multi-horizon RMSE</span>
-        </div>
-        <div className="kpi-card">
-          <span className="kpi-label">XGBoost</span>
-          <div className="kpi-value" style={{ fontSize: "16px", color: "#7c3aed" }}>
-            Best Short Horizon &amp; Rapid Shifts
+
+          <div className="kpi-card">
+            <span className="kpi-label">Multivariate GRU</span>
+            <div className="kpi-value" style={{ fontSize: "15.5px", color: "#2563eb" }}>
+              Onset Detection &amp; Longer Horizons
+            </div>
+            <p style={{ margin: "4px 0 0", fontSize: "12px", color: "#475569", lineHeight: 1.45 }}>
+              Compact gated recurrent model with fewer parameters than LSTM. Leads 24h onset crossing recall (89.17%) and longer multi-horizon forecasting (15h–48h).
+            </p>
           </div>
-          <span className="kpi-meta tabular">Leads 1h–12h (0.8046% at 1h) · 2.8102% rapid RMSE</span>
-        </div>
-        <div className="kpi-card">
-          <span className="kpi-label">Naïve Persistence</span>
-          <div className="kpi-value" style={{ fontSize: "16px", color: "#d97706" }}>
-            Steady-Dry Baseline
+
+          <div className="kpi-card">
+            <span className="kpi-label">XGBoost</span>
+            <div className="kpi-value" style={{ fontSize: "15.5px", color: "#7c3aed" }}>
+              Short Horizons &amp; Rapid Transitions
+            </div>
+            <p style={{ margin: "4px 0 0", fontSize: "12px", color: "#475569", lineHeight: 1.45 }}>
+              Gradient-boosted decision trees using engineered lag and hydrological summary features. Leads short horizons (1h–12h) and rapid-transition RMSE (2.8102%).
+            </p>
           </div>
-          <span className="kpi-meta tabular">0.4081% steady-dry RMSE · 0.00% onset crossing recall</span>
+
+          <div className="kpi-card">
+            <span className="kpi-label">Naïve Persistence</span>
+            <div className="kpi-value" style={{ fontSize: "15.5px", color: "#d97706" }}>
+              Steady-Dry Reference Baseline
+            </div>
+            <p style={{ margin: "4px 0 0", fontSize: "12px", color: "#475569", lineHeight: 1.45 }}>
+              Assumes future moisture equals current observed moisture (y_hat = y_t). Very accurate during slow steady-dry periods (0.4081% RMSE), but has 0.00% onset crossing recall.
+            </p>
+          </div>
         </div>
       </section>
 
-      {/* Section B: Main Benchmark Comparison (Phase 1, N = 52,014) */}
-      {p1 && (
-        <section className="card" role="region" aria-label="Main 24-hour model comparison">
+      {/* Section B — Performance Comparison */}
+      {bench24h && (
+        <section className="card" role="region" aria-label="Performance comparison">
           <div className="card-head">
             <div>
-              <h2 className="card-title">Main Benchmark Comparison (24h Forecast, N = 52,014)</h2>
+              <h2 className="card-title">Performance Comparison (24-Hour Forecast, N = 52,014)</h2>
               <p className="card-sub">
-                Regression accuracy and irrigation decision metrics at threshold SM_50cm &lt; 18.0% VWC. Different models lead under different criteria.
+                Held-out forecast accuracy and irrigation-threshold classification (&lt; 18.0% VWC MAD trigger).
               </p>
             </div>
-            <div className="segmented" role="group" aria-label="Benchmark chart metric">
-              <button aria-pressed={p1ChartMetric === "error"} className={`seg-btn ${p1ChartMetric === "error" ? "active" : ""}`} onClick={() => setP1ChartMetric("error")}>
+            <div className="segmented" role="group" aria-label="Performance chart metric">
+              <button
+                type="button"
+                aria-pressed={chartMetric === "error"}
+                className={`seg-btn ${chartMetric === "error" ? "active" : ""}`}
+                onClick={() => setChartMetric("error")}
+              >
                 MAE / RMSE
               </button>
-              <button aria-pressed={p1ChartMetric === "r2"} className={`seg-btn ${p1ChartMetric === "r2" ? "active" : ""}`} onClick={() => setP1ChartMetric("r2")}>
+              <button
+                type="button"
+                aria-pressed={chartMetric === "r2"}
+                className={`seg-btn ${chartMetric === "r2" ? "active" : ""}`}
+                onClick={() => setChartMetric("r2")}
+              >
                 R²
               </button>
-              <button aria-pressed={p1ChartMetric === "decision"} className={`seg-btn ${p1ChartMetric === "decision" ? "active" : ""}`} onClick={() => setP1ChartMetric("decision")}>
+              <button
+                type="button"
+                aria-pressed={chartMetric === "decision"}
+                className={`seg-btn ${chartMetric === "decision" ? "active" : ""}`}
+                onClick={() => setChartMetric("decision")}
+              >
                 Decision (%)
               </button>
             </div>
           </div>
 
-          <div style={{ width: "100%", height: "250px", marginBottom: "16px" }}>
+          <div style={{ width: "100%", height: "240px", marginBottom: "16px" }}>
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={p1BarData} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+              <BarChart key={chartMetric} data={barData} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
                 <CartesianGrid stroke="#e2e8f0" strokeDasharray="3 4" vertical={false} />
                 <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: "#475569", fontSize: 12 }} />
                 <YAxis
                   width={48}
-                  domain={p1ChartMetric === "r2" ? [0.75, 0.90] : p1ChartMetric === "decision" ? [0, 100] : ["auto", "auto"]}
+                  domain={chartMetric === "r2" ? [0.75, 0.9] : chartMetric === "decision" ? [0, 100] : [0, "auto"]}
                   tickFormatter={(v) =>
-                    p1ChartMetric === "r2"
+                    chartMetric === "r2"
                       ? Number(v).toFixed(2)
-                      : p1ChartMetric === "decision"
+                      : chartMetric === "decision"
                       ? `${Number(v).toFixed(0)}%`
                       : `${Number(v).toFixed(1)}%`
                   }
@@ -176,9 +226,9 @@ export default function ModelComparisonView({
                             <i className="legend-swatch" style={{ background: p.color, width: "7px", height: "7px" }} />
                             <span>{p.name}:</span>
                             <b>
-                              {p1ChartMetric === "r2"
+                              {chartMetric === "r2"
                                 ? Number(p.value).toFixed(4)
-                                : p1ChartMetric === "decision"
+                                : chartMetric === "decision"
                                 ? `${Number(p.value).toFixed(2)}%`
                                 : `${Number(p.value).toFixed(4)}% VWC`}
                             </b>
@@ -189,22 +239,26 @@ export default function ModelComparisonView({
                   }}
                 />
                 <Legend wrapperStyle={{ fontSize: "12px" }} />
-                {p1ChartMetric === "error" && (
-                  <>
-                    <Bar dataKey="MAE" name="MAE (% VWC)" fill="#64748b" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="RMSE" name="RMSE (% VWC)" fill="#24817a" radius={[4, 4, 0, 0]} />
-                  </>
+                {chartMetric === "error" && (
+                  <Bar dataKey="MAE" name="MAE (% VWC)" fill="#64748b" radius={[4, 4, 0, 0]} />
                 )}
-                {p1ChartMetric === "r2" && (
+                {chartMetric === "error" && (
+                  <Bar dataKey="RMSE" name="RMSE (% VWC)" fill="#24817a" radius={[4, 4, 0, 0]} />
+                )}
+                {chartMetric === "r2" && (
                   <Bar dataKey="R2" name="R² Score" fill="#2563eb" radius={[4, 4, 0, 0]} />
                 )}
-                {p1ChartMetric === "decision" && (
-                  <>
-                    <Bar dataKey="Precision" name="Precision (%)" fill="#64748b" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="Recall" name="Recall (%)" fill="#24817a" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="F1" name="F1 (%)" fill="#2563eb" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="OnsetRecall" name="Onset Recall (%)" fill="#d97706" radius={[4, 4, 0, 0]} />
-                  </>
+                {chartMetric === "decision" && (
+                  <Bar dataKey="Precision" name="Precision (%)" fill="#64748b" radius={[4, 4, 0, 0]} />
+                )}
+                {chartMetric === "decision" && (
+                  <Bar dataKey="Recall" name="Recall (%)" fill="#24817a" radius={[4, 4, 0, 0]} />
+                )}
+                {chartMetric === "decision" && (
+                  <Bar dataKey="F1" name="F1 (%)" fill="#2563eb" radius={[4, 4, 0, 0]} />
+                )}
+                {chartMetric === "decision" && (
+                  <Bar dataKey="OnsetRecall" name="Onset Recall (%)" fill="#d97706" radius={[4, 4, 0, 0]} />
                 )}
               </BarChart>
             </ResponsiveContainer>
@@ -217,7 +271,7 @@ export default function ModelComparisonView({
                   <th rowSpan={2}>Model</th>
                   <th colSpan={3} className="th-group">Forecast Accuracy (% VWC)</th>
                   <th colSpan={6} className="th-group">Irrigation Decision (&lt; 18.0% VWC)</th>
-                  <th rowSpan={2}>Select</th>
+                  <th rowSpan={2}>Simulate</th>
                 </tr>
                 <tr>
                   <th>MAE</th>
@@ -225,15 +279,15 @@ export default function ModelComparisonView({
                   <th>R²</th>
                   <th>Precision</th>
                   <th>Recall</th>
-                  <th>F1-Score</th>
-                  <th>FP</th>
-                  <th>FN</th>
+                  <th>F1-score</th>
+                  <th>False Positives</th>
+                  <th>False Negatives</th>
                   <th>Onset Recall</th>
                 </tr>
               </thead>
               <tbody>
                 {MODEL_KEYS.map(({ key }) => {
-                  const m = p1.models[key];
+                  const m = bench24h.models[key];
                   const dm = m.decision_metrics;
                   const isSelected = activeModel === key;
                   return (
@@ -250,11 +304,12 @@ export default function ModelComparisonView({
                       <td>{(dm.onset_crossing_recall * 100).toFixed(2)}%</td>
                       <td>
                         <button
+                          type="button"
                           className={isSelected ? "btn-primary" : "btn-secondary"}
                           style={{ padding: "5px 10px", fontSize: "11.5px" }}
                           onClick={() => onUseModelOnDashboard(key)}
                         >
-                          {isSelected ? "Active" : "Use"} <ArrowRight size={12} />
+                          {isSelected ? "Active" : "Run"} <ArrowRight size={12} />
                         </button>
                       </td>
                     </tr>
@@ -263,49 +318,77 @@ export default function ModelComparisonView({
               </tbody>
             </table>
           </div>
+
+          <div className="metric-glossary" aria-label="Metric definitions">
+            {METRIC_DEFINITIONS.map((def) => (
+              <div key={def.term} className="metric-def-item">
+                <b>{def.term}:</b> {def.text}
+              </div>
+            ))}
+          </div>
         </section>
       )}
 
-      {/* Section C: Multi-Horizon Comparison (1h to 48h) */}
-      {p2 && (
-        <section className="card" role="region" aria-label="Multi-horizon performance comparison">
+      {/* Section C — Multi-Horizon Forecast Performance */}
+      {benchMulti && (
+        <section className="card" role="region" aria-label="Multi-horizon forecast performance">
           <div className="card-head">
             <div>
-              <h2 className="card-title">Multi-Horizon Comparison (1h – 48h, N = 51,822)</h2>
+              <h2 className="card-title">Multi-Horizon Forecast Performance (1h – 48h, N = 51,822)</h2>
               <p className="card-sub">
-                <b>Architectural distinction:</b> Direct XGBoost trains <b>7 separate per-horizon models</b>, whereas LSTM and GRU each use <b>1 shared 7-output model</b>.
+                <b>Architecture note:</b> Multi-Output LSTM and GRU each train a <b>single shared 7-output model</b>, whereas Direct XGBoost trains <b>7 separate horizon-specific models</b> (one per lead time).
               </p>
             </div>
             <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
               <div className="segmented" role="group" aria-label="Multi-horizon metric">
-                <button aria-pressed={p2Metric === "rmse"} className={`seg-btn ${p2Metric === "rmse" ? "active" : ""}`} onClick={() => setP2Metric("rmse")}>
+                <button
+                  type="button"
+                  aria-pressed={mhMetric === "rmse"}
+                  className={`seg-btn ${mhMetric === "rmse" ? "active" : ""}`}
+                  onClick={() => setMhMetric("rmse")}
+                >
                   RMSE (% VWC)
                 </button>
-                <button aria-pressed={p2Metric === "r2"} className={`seg-btn ${p2Metric === "r2" ? "active" : ""}`} onClick={() => setP2Metric("r2")}>
+                <button
+                  type="button"
+                  aria-pressed={mhMetric === "r2"}
+                  className={`seg-btn ${mhMetric === "r2" ? "active" : ""}`}
+                  onClick={() => setMhMetric("r2")}
+                >
                   R²
                 </button>
               </div>
-              <div className="segmented" role="group" aria-label="Multi-horizon view mode">
-                <button aria-pressed={p2View === "chart"} className={`seg-btn ${p2View === "chart" ? "active" : ""}`} onClick={() => setP2View("chart")}>
+              <div className="segmented" role="group" aria-label="Multi-horizon view">
+                <button
+                  type="button"
+                  aria-pressed={mhView === "chart"}
+                  className={`seg-btn ${mhView === "chart" ? "active" : ""}`}
+                  onClick={() => setMhView("chart")}
+                >
                   Chart
                 </button>
-                <button aria-pressed={p2View === "table"} className={`seg-btn ${p2View === "table" ? "active" : ""}`} onClick={() => setP2View("table")}>
+                <button
+                  type="button"
+                  aria-pressed={mhView === "table"}
+                  className={`seg-btn ${mhView === "table" ? "active" : ""}`}
+                  onClick={() => setMhView("table")}
+                >
                   Table
                 </button>
               </div>
             </div>
           </div>
 
-          {p2View === "chart" ? (
+          {mhView === "chart" ? (
             <div style={{ width: "100%", height: "300px" }}>
               <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={p2ChartData} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+                <LineChart data={multiHorizonChartData} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
                   <CartesianGrid stroke="#e2e8f0" strokeDasharray="3 4" vertical={false} />
                   <XAxis dataKey="horizon" axisLine={false} tickLine={false} tick={{ fill: "#475569", fontSize: 12 }} />
                   <YAxis
                     width={48}
                     domain={["auto", "auto"]}
-                    tickFormatter={(v) => (p2Metric === "r2" ? Number(v).toFixed(2) : `${Number(v).toFixed(1)}%`)}
+                    tickFormatter={(v) => (mhMetric === "r2" ? Number(v).toFixed(2) : `${Number(v).toFixed(1)}%`)}
                     axisLine={false}
                     tickLine={false}
                     tick={{ fill: "#64748b", fontSize: 11 }}
@@ -321,7 +404,7 @@ export default function ModelComparisonView({
                               <i className="legend-swatch" style={{ background: p.color, width: "7px", height: "7px" }} />
                               <span>{p.name}:</span>
                               <b>
-                                {p2Metric === "r2"
+                                {mhMetric === "r2"
                                   ? Number(p.value).toFixed(4)
                                   : `${Number(p.value).toFixed(4)}% VWC`}
                               </b>
@@ -345,19 +428,19 @@ export default function ModelComparisonView({
                 <thead>
                   <tr>
                     <th>Model</th>
-                    {p2.horizons.map((h: any) => (
-                      <th key={h.label}>{h.label} ({p2Metric.toUpperCase()})</th>
+                    {benchMulti.horizons.map((h: any) => (
+                      <th key={h.label}>{h.label} ({mhMetric.toUpperCase()})</th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
                   {MODEL_KEYS.map(({ key }) => {
-                    const m = p2.models[key];
+                    const m = benchMulti.models[key];
                     return (
                       <tr key={key}>
                         <td><b>{m.display_name}</b></td>
-                        {p2.horizons.map((h: any) => (
-                          <td key={h.label}>{m.horizons[h.label]?.[p2Metric]}</td>
+                        {benchMulti.horizons.map((h: any) => (
+                          <td key={h.label}>{m.horizons[h.label]?.[mhMetric]}</td>
                         ))}
                       </tr>
                     );
@@ -368,19 +451,19 @@ export default function ModelComparisonView({
           )}
 
           <p className="card-sub" style={{ marginTop: "10px" }}>
-            Note: The 12h Multi-Output LSTM RMSE spike (1.6663% test, +1.15% bias; 1.8850% val, +1.31% bias) is verified on both splits as under-converged joint 7-output bias rather than an indexing bug.
+            Empirical note: Direct XGBoost leads short lead times (1h–12h), while Multi-Output GRU leads 15h–48h. The 12h Multi-Output LSTM RMSE spike (1.6663% test; 1.8850% val) is verified across both splits as an under-converged joint 7-output bias rather than an indexing defect.
           </p>
         </section>
       )}
 
-      {/* Section D: Decision Performance (Fixed-Horizon Endpoint vs. Forecast-Window Crossing) */}
-      {p3 && (
-        <section className="card" role="region" aria-label="Decision objective comparison">
+      {/* Section D — Irrigation Decision Performance */}
+      {benchDecision && (
+        <section className="card" role="region" aria-label="Irrigation decision performance">
           <div className="card-head">
             <div>
-              <h2 className="card-title">Decision Performance: Fixed Endpoint (Task A) vs. Forecast Window (Task B)</h2>
+              <h2 className="card-title">Irrigation Decision Performance: Endpoint vs. Forecast Window</h2>
               <p className="card-sub">
-                <b>Task A</b> checks whether predicted moisture at +24h is &lt; 18.0% VWC; <b>Task B</b> checks whether any hourly step across +1h..+24h crosses &lt; 18.0% VWC (N = 52,014).
+                Compares <b>Scalar Endpoint Prediction</b> (checking only whether moisture at +24h is &lt; 18% VWC) against <b>Forecast-Window Trajectory Prediction</b> (checking whether any hourly step across +1h to +24h crosses below 18% VWC, N = 52,014).
               </p>
             </div>
           </div>
@@ -389,26 +472,35 @@ export default function ModelComparisonView({
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Approach</th>
+                  <th>Decision Formulation</th>
                   <th>Precision</th>
                   <th>Recall</th>
-                  <th>F1-Score</th>
-                  <th>False Alerts (FP)</th>
-                  <th>Missed Events (FN)</th>
+                  <th>F1-score</th>
+                  <th>Balanced Accuracy</th>
+                  <th>False Positives (FP)</th>
+                  <th>False Negatives (FN)</th>
                   <th>Onset Recall (N = 11,152)</th>
                 </tr>
               </thead>
               <tbody>
-                {["task_a_persistence", "task_a_lstm_scalar", "task_b_traj_gru", "task_b_traj_lstm"].map((k) => {
-                  const a = p3.approaches[k];
+                {[
+                  { key: "task_a_persistence", display: "Scalar Endpoint — Persistence (y_t < 18%)" },
+                  { key: "task_a_lstm_scalar", display: "Scalar Endpoint — 24h LSTM (y_hat_24h < 18%)" },
+                  { key: "task_b_traj_gru", display: "Forecast Window — 24h Trajectory GRU (min < 18%)" },
+                  { key: "task_b_traj_lstm", display: "Forecast Window — 24h Trajectory LSTM (min < 18%)" },
+                ].map(({ key, display }) => {
+                  const a = benchDecision.approaches[key];
+                  if (!a) return null;
                   const dm = a.window_decision_metrics;
+                  const balAcc = computeBalancedAccuracy(dm);
                   return (
-                    <tr key={k}>
-                      <td><b>{a.label}</b></td>
+                    <tr key={key}>
+                      <td><b>{display}</b></td>
                       <td>{dm.precision}</td>
                       <td>{dm.recall}</td>
                       <td style={{ fontWeight: 700, color: "var(--primary-hover)" }}>{dm.f1_score}</td>
-                      <td>{dm.fp_false_alerts}</td>
+                      <td>{balAcc !== null ? balAcc.toFixed(4) : "—"}</td>
+                      <td>{dm.fp_false_alerts.toLocaleString()}</td>
                       <td>{dm.fn_missed_events.toLocaleString()}</td>
                       <td>{(dm.onset_crossing_recall * 100).toFixed(2)}%</td>
                     </tr>
@@ -420,158 +512,11 @@ export default function ModelComparisonView({
 
           <div className="notice info" style={{ marginTop: "12px" }}>
             <span>
-              <b>Decision Metric Caveat:</b> Positive window prevalence is <b>95.60%</b> (49,723 / 52,014; 38,571 already &lt; 18% at t=0), which inflates F1-score across all baselines — F1 alone does not establish agronomic superiority. Evaluate <b>Onset Crossing Recall</b> (55.96% Trajectory GRU vs 11.59% 24h Scalar LSTM) and false-alert trade-offs alongside F1. Transient intra-day dips (11,213, relative to t+24h) and onset crossings (11,152, relative to t=0) use distinct definitions (overlap: 8,621), and ground truth uses 15-min minima vs hourly predicted trajectories.
+              <b>Class-Balance &amp; Interpretation Caveat:</b> Because <b>95.60%</b> of evaluated 24-hour windows cross below 18% VWC (49,723 / 52,014, including 38,571 already below 18% at t = 0), headline F1-score is high across all methods. <b>F1-score alone does not establish agronomic superiority.</b> Onset Crossing Recall (55.96% Trajectory GRU vs 11.59% 24h Scalar LSTM), Balanced Accuracy, and False Positive / False Negative trade-offs provide the clearer operational comparison.
             </span>
           </div>
         </section>
       )}
-
-      {/* Section E: Additional Research Findings (Collapsible) */}
-      <div style={{ display: "grid", gap: "10px" }}>
-
-        {/* Phase 4 Accordion */}
-        {p4 && (
-          <div className="accordion">
-            <button
-              className="accordion-trigger"
-              aria-expanded={openSection === "p4"}
-              onClick={() => toggleAccordion("p4")}
-            >
-              <span>Phase 4: Oracle Future-Rainfall Conditioning Ablation (N = 12,029 Rain Events &gt; 2 mm)</span>
-              {openSection === "p4" ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-            </button>
-            {openSection === "p4" && (
-              <div className="accordion-body">
-                <div className="three-col-grid" style={{ marginTop: "12px" }}>
-                  <div className="kpi-card">
-                    <span className="kpi-label">All Test Windows (Oracle Rain)</span>
-                    <div className="kpi-value" style={{ fontSize: "18px" }}>
-                      {p4.test_ablation.overall_24h_with_future_rain.rmse}% <small>RMSE</small>
-                    </div>
-                    <span className="kpi-meta">R² {p4.test_ablation.overall_24h_with_future_rain.r2}</span>
-                  </div>
-                  <div className="kpi-card">
-                    <span className="kpi-label">Rain &gt; 2 mm (With Oracle Rain)</span>
-                    <div className="kpi-value" style={{ fontSize: "18px", color: "var(--primary-hover)" }}>
-                      {p4.test_ablation.future_rain_24h_with_rain_covariate.rmse}% <small>RMSE</small>
-                    </div>
-                    <span className="kpi-meta">R² {p4.test_ablation.future_rain_24h_with_rain_covariate.r2} (−23.6% RMSE)</span>
-                  </div>
-                  <div className="kpi-card">
-                    <span className="kpi-label">Rain &gt; 2 mm (Zero-Rain Baseline)</span>
-                    <div className="kpi-value" style={{ fontSize: "18px" }}>
-                      {p4.test_ablation.future_rain_24h_zero_rain_baseline.rmse}% <small>RMSE</small>
-                    </div>
-                    <span className="kpi-meta">R² {p4.test_ablation.future_rain_24h_zero_rain_baseline.r2}</span>
-                  </div>
-                </div>
-                <p className="card-sub" style={{ marginTop: "10px" }}>
-                  This ablation is an <b>oracle experiment</b> using observed future rainfall covariates unavailable at forecast issuance. Interactive 0 / 5 / 25 mm scenarios on the Dashboard are conditional what-if evaluations using a uniform +4h..+11h rainfall timing heuristic, not weather forecasts.
-                </p>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Live Active Window Comparison Accordion */}
-        <div className="accordion">
-          <button
-            className="accordion-trigger"
-            aria-expanded={openSection === "live"}
-            onClick={() => toggleAccordion("live")}
-          >
-            <span>Live Model &amp; Horizon Outputs on Active Dashboard Input</span>
-            {openSection === "live" ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-          </button>
-          {openSection === "live" && (
-            <div className="accordion-body">
-              <div className="two-col-grid" style={{ marginTop: "12px" }}>
-                <div>
-                  <h3 className="card-title" style={{ fontSize: "13px", marginBottom: "8px" }}>
-                    Live 4-Model +24h Comparison
-                  </h3>
-                  {liveModelComparison ? (
-                    <table className="data-table">
-                      <thead>
-                        <tr>
-                          <th>Model</th>
-                          <th>+24h SM</th>
-                          <th>Δ</th>
-                          <th>Decision</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {liveModelComparison.models.map((m) => (
-                          <tr key={m.model_id}>
-                            <td><b>{m.display_name}</b></td>
-                            <td>{m.predicted_sm_50cm.toFixed(2)}%</td>
-                            <td>{m.predicted_change_24h >= 0 ? "+" : ""}{m.predicted_change_24h.toFixed(2)} pp</td>
-                            <td>{m.irrigation_advisory.recommendation}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  ) : (
-                    <p className="card-sub">Run a prediction on the Dashboard to populate live comparison outputs.</p>
-                  )}
-                </div>
-
-                <div>
-                  <h3 className="card-title" style={{ fontSize: "13px", marginBottom: "8px" }}>
-                    Live 7-Horizon Breakdown ({liveMultiHorizon ? (liveMultiHorizon.model_arch === "multi_output_lstm" ? "LSTM" : "GRU") : "LSTM/GRU only"})
-                  </h3>
-                  {liveMultiHorizon ? (
-                    <table className="data-table">
-                      <thead>
-                        <tr>
-                          <th>Horizon</th>
-                          <th>Predicted SM</th>
-                          <th>Shift</th>
-                          <th>Decision</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {liveMultiHorizon.horizons.map((h) => (
-                          <tr key={h.horizon_label}>
-                            <td><b>{h.horizon_label}</b></td>
-                            <td>{h.predicted_sm_50cm.toFixed(2)}%</td>
-                            <td>{h.predicted_change >= 0 ? "+" : ""}{h.predicted_change.toFixed(2)} pp</td>
-                            <td>{h.irrigation_advisory.recommendation}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  ) : (
-                    <p className="card-sub">Select LSTM or GRU on the Dashboard and run a prediction to inspect live 1h–48h horizons.</p>
-                  )}
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Methodological Disclosures Accordion */}
-        <div className="accordion">
-          <button
-            className="accordion-trigger"
-            aria-expanded={openSection === "notes"}
-            onClick={() => toggleAccordion("notes")}
-          >
-            <span>Methodological Notes &amp; Audit Disclosures</span>
-            {openSection === "notes" ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-          </button>
-          {openSection === "notes" && (
-            <div className="accordion-body">
-              <ul style={{ margin: "10px 0 0", paddingLeft: "18px", fontSize: "12px", color: "#475569", display: "grid", gap: "6px" }}>
-                <li><b>Phase 1 Regimes:</b> Rainfall events (N=19,281) and rapid transitions (N=8,261) are non-disjoint and overlap on 3,681 test windows.</li>
-                <li><b>Phase 1 Timings:</b> Recorded GRU training wall-clock time (27,714.45s) included host sleep/idle duration; single-sample vs batch latency benchmarks use asymmetric feature-extraction and warm-up scopes across RNNs and XGBoost.</li>
-                <li><b>Phase 2 Multi-Horizon:</b> Direct XGBoost trains 7 separate models while LSTM and GRU share a single 7-output head.</li>
-                <li><b>Scope:</b> All evaluations use chronological IISc Berambadi splits (2016–2022 excl. 2021 train, 2023 val, 2024–2025 test) with training-only scalers and no physical hardware actuation.</li>
-              </ul>
-            </div>
-          )}
-        </div>
-      </div>
     </>
   );
 }

@@ -1,134 +1,210 @@
 "use client";
 
-import { CloudRain } from "lucide-react";
+import { useState } from "react";
+import { ChevronDown, ChevronUp, CloudRain, Info } from "lucide-react";
+import type { RainfallScenarioOutput, RainfallScenariosResponse } from "../../lib/api";
 import {
-  CartesianGrid,
-  Line,
-  LineChart,
-  ReferenceLine,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-import type { RainfallScenariosResponse } from "../../lib/api";
-import { advisoryBadgeText } from "./IrrigationDecisionCard";
+  HORIZON_DISPLAY_LABEL,
+  HORIZON_HOURS_MAP,
+  RAIN_SUPPORTED_HORIZONS,
+  classifySoilMoisture,
+  type HorizonChoice,
+} from "../types";
 
 interface Props {
-  busy: boolean;
-  customFutureRain: number;
-  onChangeCustomFutureRain: (v: number) => void;
-  onRunCustomRain: () => void;
+  selectedHorizon: HorizonChoice;
   rainfallScenarios: RainfallScenariosResponse | null;
-  rainChartData: Record<string, any>[];
 }
 
+const PRESERVED_SCENARIOS: {
+  id: string;
+  title: string;
+  mmLabel: string;
+}[] = [
+  { id: "no_rain", title: "No Rain", mmLabel: "0 mm" },
+  { id: "light_rain", title: "Mild Rainfall", mmLabel: "5 mm" },
+  { id: "heavy_rain", title: "Heavy Rainfall", mmLabel: "25 mm" },
+];
+
 export default function RainfallScenarioCard({
-  busy,
-  customFutureRain,
-  onChangeCustomFutureRain,
-  onRunCustomRain,
+  selectedHorizon,
   rainfallScenarios,
-  rainChartData,
 }: Props) {
+  const [expanded, setExpanded] = useState(true);
+  const [activeScenarioId, setActiveScenarioId] = useState<string>("light_rain");
+
+  const isSupported = RAIN_SUPPORTED_HORIZONS.includes(selectedHorizon);
+
+  if (!isSupported) {
+    return (
+      <div className="notice info" role="status" style={{ marginTop: "14px" }}>
+        <Info size={15} style={{ flexShrink: 0, marginTop: "2px" }} />
+        <span>Rainfall scenario analysis is not available for this horizon.</span>
+      </div>
+    );
+  }
+
+  if (!rainfallScenarios || rainfallScenarios.scenarios.length === 0) {
+    return null;
+  }
+
+  const hourOffset = HORIZON_HOURS_MAP[selectedHorizon];
+  const scenarioMap = new Map<string, RainfallScenarioOutput>();
+  for (const sc of rainfallScenarios.scenarios) {
+    scenarioMap.set(sc.scenario_id, sc);
+  }
+
+  const noRainScenario = scenarioMap.get("no_rain");
+  const selectedScenario =
+    scenarioMap.get(activeScenarioId) ??
+    noRainScenario ??
+    rainfallScenarios.scenarios[0];
+
+  const getValueAtHorizon = (sc: RainfallScenarioOutput | undefined): number | null => {
+    if (!sc) return null;
+    const pt =
+      sc.trajectory.find((p) => p.hour_offset === hourOffset) ??
+      sc.trajectory[hourOffset - 1];
+    return pt ? pt.predicted_sm_50cm : null;
+  };
+
+  const noRainVal = getValueAtHorizon(noRainScenario);
+  const selectedVal = getValueAtHorizon(selectedScenario);
+
+  if (selectedVal === null) {
+    return (
+      <div className="notice info" role="status" style={{ marginTop: "14px" }}>
+        <Info size={15} style={{ flexShrink: 0, marginTop: "2px" }} />
+        <span>Rainfall scenario analysis is not available for this horizon.</span>
+      </div>
+    );
+  }
+
+  const horizonStatus = classifySoilMoisture(selectedVal);
+  const deltaVsNoRain = noRainVal !== null ? selectedVal - noRainVal : 0;
+  const noRainStatus = noRainVal !== null ? classifySoilMoisture(noRainVal) : null;
+
+  const impactExplanation = (() => {
+    if (selectedScenario.scenario_id === "no_rain") {
+      return `Baseline zero-rainfall assumption (0 mm over 24h) yields ${selectedVal.toFixed(2)}% VWC at ${HORIZON_DISPLAY_LABEL[selectedHorizon]}.`;
+    }
+    const sign = deltaVsNoRain >= 0 ? "+" : "";
+    const shiftText =
+      noRainStatus && noRainStatus.label !== horizonStatus.label
+        ? ` This shifts the irrigation status from ${noRainStatus.label} to ${horizonStatus.label}.`
+        : ` The irrigation status remains ${horizonStatus.label}.`;
+    return `Under an assumed ${selectedScenario.assumed_rain_mm.toFixed(0)} mm future rainfall scenario, predicted soil moisture at ${HORIZON_DISPLAY_LABEL[selectedHorizon]} changes by ${sign}${deltaVsNoRain.toFixed(2)} percentage points relative to the 0 mm scenario (${noRainVal?.toFixed(2)}% → ${selectedVal.toFixed(2)}% VWC).${shiftText}`;
+  })();
+
+  const crossingSummary = (() => {
+    const wa = selectedScenario.window_analysis;
+    if (selectedHorizon === "24h") {
+      return wa.threshold_crossed
+        ? `24h trajectory crosses < 18% MAD (min ${wa.min_predicted_sm.toFixed(2)}%${wa.estimated_crossing_hour ? ` at +${wa.estimated_crossing_hour}h` : ""}; ${wa.hours_below_threshold}/24h below threshold).`
+        : `24h trajectory remains ≥ 18% MAD (min ${wa.min_predicted_sm.toFixed(2)}%).`;
+    }
+    return horizonStatus.thresholdCrossed
+      ? `At ${HORIZON_DISPLAY_LABEL[selectedHorizon]}, predicted moisture (${selectedVal.toFixed(2)}%) crosses below the 18% MAD threshold.`
+      : `At ${HORIZON_DISPLAY_LABEL[selectedHorizon]}, predicted moisture (${selectedVal.toFixed(2)}%) stays above the 18% MAD threshold.`;
+  })();
+
   return (
-    <section className="card" role="region" aria-label="Conditional future rainfall scenarios">
-      <div className="card-head">
-        <div>
-          <h2 className="card-title" style={{ display: "flex", alignItems: "center", gap: "7px" }}>
-            <CloudRain size={16} color="#2563eb" /> Conditional Future Rainfall Scenarios
-          </h2>
-          <p className="card-sub">
-            What-if 24h trajectories under assumed future rainfall (0 mm, 5 mm, 25 mm, custom) via Rain-Conditioned GRU — not a weather forecast.
+    <div className="rain-analysis-box" role="region" aria-label="Rainfall scenario analysis">
+      <button
+        type="button"
+        className="rain-analysis-toggle"
+        aria-expanded={expanded}
+        onClick={() => setExpanded((v) => !v)}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+          <CloudRain size={16} color="#2563eb" />
+          <span style={{ fontWeight: 700, fontSize: "13px", fontFamily: "'Manrope', sans-serif" }}>
+            Rainfall Scenario Analysis
+          </span>
+          <span
+            style={{
+              fontSize: "11px",
+              fontWeight: 600,
+              padding: "2px 8px",
+              borderRadius: "999px",
+              background: "#dbeafe",
+              color: "#1e40af",
+            }}
+          >
+            Additional analysis — Rain-Conditioned GRU
+          </span>
+        </div>
+        {expanded ? <ChevronUp size={15} color="#475569" /> : <ChevronDown size={15} color="#475569" />}
+      </button>
+
+      {expanded && (
+        <div className="rain-analysis-body">
+          <div className="scenario-pills" role="group" aria-label="Assumed future rainfall scenarios">
+            {PRESERVED_SCENARIOS.map((item) => {
+              const sc = scenarioMap.get(item.id);
+              const val = getValueAtHorizon(sc);
+              const isActive = selectedScenario.scenario_id === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-pressed={isActive}
+                  className={`scenario-pill ${isActive ? "active" : ""}`}
+                  onClick={() => setActiveScenarioId(item.id)}
+                >
+                  <span className="scenario-pill-title">
+                    {item.title} — {item.mmLabel}
+                  </span>
+                  <span className="scenario-pill-meta">
+                    {val !== null ? `${val.toFixed(2)}% VWC at +${selectedHorizon}` : "—"}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div
+            className="tabular"
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+              gap: "8px",
+              padding: "10px 12px",
+              borderRadius: "8px",
+              background: "#ffffff",
+              border: "1px solid #dbeafe",
+              fontSize: "12px",
+            }}
+          >
+            <div>
+              <div style={{ color: "var(--muted)", fontSize: "11px" }}>
+                Predicted SM ({HORIZON_DISPLAY_LABEL[selectedHorizon]})
+              </div>
+              <b style={{ fontSize: "14px", color: "#1e40af" }}>{selectedVal.toFixed(2)}% VWC</b>
+            </div>
+            <div>
+              <div style={{ color: "var(--muted)", fontSize: "11px" }}>Irrigation Status</div>
+              <b style={{ fontSize: "13px" }}>{horizonStatus.label}</b>
+            </div>
+            <div>
+              <div style={{ color: "var(--muted)", fontSize: "11px" }}>Change vs 0 mm</div>
+              <b style={{ fontSize: "13px" }}>
+                {deltaVsNoRain >= 0 ? "+" : ""}
+                {deltaVsNoRain.toFixed(2)} pp
+              </b>
+            </div>
+          </div>
+
+          <div style={{ fontSize: "12.5px", color: "#334155", lineHeight: 1.5 }}>
+            <div>{impactExplanation}</div>
+            <div style={{ marginTop: "4px", color: "#475569" }}>{crossingSummary}</div>
+          </div>
+
+          <p style={{ margin: 0, fontSize: "11.5px", color: "#64748b", lineHeight: 1.45 }}>
+            Rainfall scenarios represent assumed future rainfall conditions, not actual weather forecasts. Predictions are conditional on the selected rainfall assumptions.
           </p>
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-          <label style={{ fontSize: "12px", fontWeight: 600, color: "#334155" }}>
-            Custom: <b className="tabular">{customFutureRain} mm</b>
-          </label>
-          <input
-            type="range"
-            aria-label="Custom future rainfall in millimeters"
-            min="0"
-            max="60"
-            step="1"
-            value={customFutureRain}
-            onChange={(e) => onChangeCustomFutureRain(Number(e.target.value))}
-            style={{ width: "120px", accentColor: "var(--primary)" }}
-          />
-          <button className="btn-secondary" onClick={onRunCustomRain} disabled={busy}>
-            Evaluate Custom
-          </button>
-        </div>
-      </div>
-
-      {rainfallScenarios && (
-        <div className="two-col-grid" style={{ alignItems: "center" }}>
-          <div style={{ width: "100%", height: "240px" }}>
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={rainChartData} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
-                <CartesianGrid stroke="#e2e8f0" strokeDasharray="3 4" vertical={false} />
-                <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: "#64748b", fontSize: 11 }} />
-                <YAxis
-                  domain={["auto", "auto"]}
-                  width={46}
-                  tickFormatter={(v) => `${Number(v).toFixed(0)}%`}
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{ fill: "#64748b", fontSize: 11 }}
-                />
-                <Tooltip
-                  content={({ active, payload, label }) => {
-                    if (!active || !payload?.length) return null;
-                    return (
-                      <div className="chart-tooltip">
-                        <div className="chart-tooltip-title">{label}</div>
-                        {payload.map((p: any) => (
-                          <div key={p.dataKey} className="chart-tooltip-row">
-                            <i className="legend-swatch" style={{ background: p.color, width: "7px", height: "7px" }} />
-                            <span>{p.name}:</span>
-                            <b>{Number(p.value).toFixed(2)}% VWC</b>
-                          </div>
-                        ))}
-                      </div>
-                    );
-                  }}
-                />
-                <ReferenceLine y={18.0} stroke="#dc2626" strokeDasharray="4 4" />
-                <Line dataKey="no_rain" name="0 mm" stroke="#d97706" strokeWidth={2} dot={false} />
-                <Line dataKey="light_rain" name="5 mm" stroke="#2563eb" strokeWidth={2} dot={false} />
-                <Line dataKey="heavy_rain" name="25 mm" stroke="#24817a" strokeWidth={2.5} dot={false} />
-                <Line dataKey="custom_rain" name={`Custom (${customFutureRain} mm)`} stroke="#7c3aed" strokeWidth={2} strokeDasharray="4 3" dot={false} />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-
-          <div className="table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Scenario</th>
-                  <th>24h Min</th>
-                  <th>+24h End</th>
-                  <th>Δ vs 0 mm</th>
-                  <th>Decision</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rainfallScenarios.scenarios.map((sc) => (
-                  <tr key={sc.scenario_id}>
-                    <td><b>{sc.label}</b></td>
-                    <td>{sc.window_analysis.min_predicted_sm.toFixed(2)}%</td>
-                    <td style={{ fontWeight: 700, color: "var(--primary-hover)" }}>{sc.window_analysis.end_predicted_sm.toFixed(2)}%</td>
-                    <td>{sc.delta_end_vs_no_rain >= 0 ? "+" : ""}{sc.delta_end_vs_no_rain.toFixed(2)} pp</td>
-                    <td>{advisoryBadgeText(sc.irrigation_advisory.recommendation)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
       )}
-    </section>
+    </div>
   );
 }

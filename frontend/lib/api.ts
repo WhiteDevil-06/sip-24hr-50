@@ -279,7 +279,7 @@ export async function compareModels(payload: PredictPayload): Promise<CompareMod
 
 export async function predictMultiHorizon(
   payload: PredictPayload,
-  arch: "gru" | "lstm" = "gru"
+  arch: "gru" | "lstm" | "xgboost" = "gru"
 ): Promise<MultiHorizonResponse | null> {
   if (!base) return null;
   return postJson<MultiHorizonResponse>("/api/v1/predict/multi-horizon", { ...payload, arch });

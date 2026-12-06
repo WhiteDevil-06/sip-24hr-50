@@ -53,6 +53,23 @@ def test_multi_horizon_endpoint():
         assert labels == ["1h", "4h", "8h", "12h", "15h", "24h", "48h"]
 
 
+def test_multi_horizon_xgboost_endpoint():
+    payload = _load_sample_payload(0)
+    payload["arch"] = "xgboost"
+    with TestClient(app) as client:
+        r = client.post("/api/v1/predict/multi-horizon", json=payload)
+        assert r.status_code == 200
+        body = r.json()
+        assert body["model_arch"] == "direct_xgboost_7models"
+        labels = [h["horizon_label"] for h in body["horizons"]]
+        assert labels == ["1h", "4h", "8h", "12h", "15h", "24h", "48h"]
+        for h in body["horizons"]:
+            assert isinstance(h["predicted_sm_50cm"], float)
+            assert h["irrigation_advisory"]["recommendation"] in {
+                "CRITICAL_DEFICIT", "DEFICIT_ALERT", "OPTIMAL_MOISTURE", "EXCESS_MOISTURE"
+            }
+
+
 def test_trajectory_endpoint():
     payload = _load_sample_payload(0)
     payload["arch"] = "gru"

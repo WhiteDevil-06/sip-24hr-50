@@ -44,6 +44,7 @@ from app.model_loader import (
 )
 from app.research_loader import (
     get_multi_horizon_model,
+    get_multi_horizon_xgb_models,
     get_phase1_gru,
     get_phase1_xgb,
     get_rain_conditioned_gru,
@@ -509,14 +510,22 @@ def predict_multi_horizon(body: MultiHorizonRequest) -> MultiHorizonResponse:
     scaler = get_scaler_meta()
     model_meta = get_model_meta()
     scaled = scale_input(body.features, scaler)
-    x_t = torch.from_numpy(scaled)
 
     arch = body.arch.lower()
-    if arch not in ("gru", "lstm"):
-        raise HTTPException(status_code=422, detail="arch must be 'gru' or 'lstm'")
+    if arch in ("gru", "lstm"):
+        x_t = torch.from_numpy(scaled)
+        with torch.no_grad():
+            raw_vec = get_multi_horizon_model(arch)(x_t).squeeze(0).numpy().tolist()
+        model_arch = f"multi_output_{arch}"
+    elif arch == "xgboost":
+        from experiments.model_comparison.features import build_xgboost_features
 
-    with torch.no_grad():
-        raw_vec = get_multi_horizon_model(arch)(x_t).squeeze(0).numpy().tolist()
+        tab = build_xgboost_features(scaled)
+        xgb_models = get_multi_horizon_xgb_models()
+        raw_vec = [float(xgb_models[lbl].predict(tab)[0]) for lbl, _ in HORIZONS]
+        model_arch = "direct_xgboost_7models"
+    else:
+        raise HTTPException(status_code=422, detail="arch must be 'gru', 'lstm', or 'xgboost'")
 
     current_sm = float(body.features["SM_50cm"][-1])
     last_ts = body.timestamps[-1]
@@ -539,7 +548,7 @@ def predict_multi_horizon(body: MultiHorizonRequest) -> MultiHorizonResponse:
 
     return MultiHorizonResponse(
         status="success",
-        model_arch=f"multi_output_{arch}",
+        model_arch=model_arch,
         input_window_end=last_ts,
         current_sm_50cm=round(current_sm, 4),
         horizons=horizon_entries,
