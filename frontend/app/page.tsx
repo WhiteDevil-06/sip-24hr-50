@@ -53,6 +53,7 @@ export default function Home() {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [apiConnected, setApiConnected] = useState(true);
+  const [apiError, setApiError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   // Dashboard Entry / Sub-view (starts on clean two-card entry screen)
@@ -68,6 +69,7 @@ export default function Home() {
     DEFAULT_HISTORICAL_SUMMARIES
   );
   const [selectedHistoricalId, setSelectedHistoricalId] = useState("HIST-001-DROUGHT");
+  const [executedHistoricalId, setExecutedHistoricalId] = useState("HIST-001-DROUGHT");
   const [activeHistoricalDetail, setActiveHistoricalDetail] =
     useState<HistoricalSampleDetail | null>(null);
 
@@ -116,6 +118,7 @@ export default function Home() {
       modelToRun === "lstm" || modelToRun === "gru" ? modelToRun : null;
 
     setBusy(true);
+    setApiError(null);
     try {
       const [cmpRes, mhRes, trajRes, rainRes] = await Promise.all([
         compareModels(cleanPayload),
@@ -138,10 +141,16 @@ export default function Home() {
       setHasResults(true);
       setHasPendingChanges(false);
       setApiConnected(true);
+      setApiError(null);
       return { cmpRes, mhRes, trajRes, rainRes };
-    } catch {
+    } catch (err) {
       if (reqId === reqSeqRef.current) {
         setApiConnected(false);
+        setApiError(
+          err instanceof Error
+            ? err.message
+            : "Unable to reach the SoilCast prediction backend."
+        );
       }
       return null;
     } finally {
@@ -159,6 +168,7 @@ export default function Home() {
     const mdl = opts?.model ?? selectedModel;
 
     setBusy(true);
+    setApiError(null);
     try {
       const detail = await fetchHistoricalSample(hId);
       if (!detail) {
@@ -166,6 +176,7 @@ export default function Home() {
         return;
       }
       setActiveHistoricalDetail(detail);
+      setExecutedHistoricalId(hId);
       await executeInferenceForPayload(
         {
           config_id: selectedConfigId,
@@ -174,8 +185,13 @@ export default function Home() {
         },
         mdl
       );
-    } catch {
+    } catch (err) {
       setApiConnected(false);
+      setApiError(
+        err instanceof Error
+          ? err.message
+          : "Unable to load historical episode from backend."
+      );
       setBusy(false);
     }
   }
@@ -334,19 +350,34 @@ export default function Home() {
           </div>
 
           <div className="topbar-right">
+            {!isCompatible && (
+              <button
+                type="button"
+                className="status-pill warn"
+                onClick={() => setPage("Data & Configuration")}
+                title="Inspect or change physical sensor profile"
+                style={{ cursor: "pointer" }}
+              >
+                <i className="dot" />
+                Incompatible Profile
+              </button>
+            )}
             <button
               type="button"
-              className={`status-pill ${isCompatible ? "" : "warn"}`}
-              onClick={() => setPage("Data & Configuration")}
-              title="Inspect or change physical sensor profile"
+              className="status-pill warn"
+              onClick={() => {
+                setPage("Dashboard");
+                setDashboardSubView("live");
+              }}
+              title="View live sensor integration readiness"
               style={{ cursor: "pointer" }}
             >
               <i className="dot" />
-              {isCompatible ? "50 cm · 15-min Profile" : "Incompatible Profile"}
+              Physical Sensors: Not Connected
             </button>
             <span className={`status-pill ${apiConnected ? "" : "error"}`}>
               <i className="dot" />
-              {apiConnected ? "API Connected" : "API Offline"}
+              {apiConnected ? "Backend API: Connected" : "Backend API: Disconnected"}
             </span>
           </div>
         </header>
@@ -355,6 +386,7 @@ export default function Home() {
           {page === "Dashboard" && (
             <DashboardView
               busy={busy}
+              apiError={apiError}
               isCompatible={isCompatible}
               configValidation={configValidation}
               onNavigateDataConfig={() => setPage("Data & Configuration")}
@@ -405,7 +437,7 @@ export default function Home() {
               selectedHistoricalId={selectedHistoricalId}
               onLoadHistoricalToSimulation={handleLoadHistoricalToSimulation}
               currentInput={currentInput}
-              activeInputLabel={selectedHistoricalId}
+              activeInputLabel={executedHistoricalId}
             />
           )}
         </div>

@@ -46,10 +46,10 @@ export default function LiveDataReadinessView({ onBack, onOpenSimulation }: Prop
 
         <div style={{ display: "flex", flexDirection: "column", gap: "10px", fontSize: "13.5px", color: "#334155", lineHeight: 1.65 }}>
           <p style={{ margin: 0 }}>
-            The current SoilCast prediction system has been developed and evaluated using the IISc Berambadi dataset and its specified sensor configuration.
+            SoilCast has been developed and evaluated using the IISc Berambadi dataset and its specified sensor configuration. Physical field sensors and telemetry hardware are not currently connected. Other sensor configurations require compatibility validation and potentially model adaptation and retraining.
           </p>
           <p style={{ margin: 0 }}>
-            The backend includes prepared interfaces for future sensor-data integration. However, physical field sensors and telemetry hardware are not currently connected.
+            The backend includes prepared interfaces for future sensor-data integration, while current prediction workflows operate strictly on recorded historical episodes in Simulation.
           </p>
         </div>
       </section>

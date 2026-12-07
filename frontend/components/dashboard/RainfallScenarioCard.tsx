@@ -131,7 +131,7 @@ export default function RainfallScenarioCard({
               color: "#1e40af",
             }}
           >
-            Additional analysis — Rain-Conditioned GRU
+            Additional Analysis — Rain-Conditioned GRU
           </span>
         </div>
         {expanded ? <ChevronUp size={15} color="#475569" /> : <ChevronDown size={15} color="#475569" />}
@@ -201,7 +201,7 @@ export default function RainfallScenarioCard({
           </div>
 
           <p style={{ margin: 0, fontSize: "11.5px", color: "#64748b", lineHeight: 1.45 }}>
-            Rainfall scenarios represent assumed future rainfall conditions, not actual weather forecasts. Predictions are conditional on the selected rainfall assumptions.
+            Rainfall scenarios represent hypothetical future rainfall assumptions, not actual weather forecasts. Predictions are conditional on the selected rainfall scenario.
           </p>
         </div>
       )}
