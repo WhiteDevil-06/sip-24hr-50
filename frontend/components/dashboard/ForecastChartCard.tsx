@@ -39,13 +39,13 @@ export default function ForecastChartCard({
   const isPersistence = executedModel === "persistence";
 
   return (
-    <article className="card" role="region" aria-label="Soil moisture forecast chart">
+    <div className="result-subpanel" role="region" aria-label="Soil moisture forecast chart">
       <div className="card-head">
         <div>
-          <h2 className="card-title">Soil Moisture Forecast (SM_50cm)</h2>
+          <h3 className="card-title">Soil Moisture Forecast Chart (SM_50cm)</h3>
           <p className="card-sub">
             {executedSupportsTrajectory
-              ? `Observed 24h history + 24h ${modelLabel(executedModel)} trajectory${selectedHorizon === "48h" ? " & +48h outlook endpoint" : ""} vs Naïve Persistence`
+              ? `Observed 24h history + 24h ${modelLabel(executedModel)} trajectory${selectedHorizon === "48h" ? " & +48h endpoint" : ""} vs Naïve Persistence`
               : isXgb
               ? `Observed 24h history + discrete direct-horizon XGBoost endpoints (no hourly interpolation) vs Naïve Persistence`
               : `Observed 24h history + Naïve Persistence constant forecast (y_hat = current observed moisture)`}
@@ -83,7 +83,7 @@ export default function ForecastChartCard({
         )}
       </div>
 
-      <div style={{ width: "100%", height: "320px" }}>
+      <div style={{ width: "100%", height: "320px", minWidth: 0 }}>
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={chartData} margin={{ top: 10, right: 18, left: 0, bottom: 4 }}>
             <CartesianGrid stroke="#e2e8f0" strokeDasharray="3 4" vertical={false} />
@@ -135,7 +135,15 @@ export default function ForecastChartCard({
                 label={{ value: "24h | +48h jump", position: "top", fill: "#64748b", fontSize: 10 }}
               />
             )}
-            <Line dataKey="observed50" name="Observed (50 cm)" stroke="#64748b" strokeWidth={2.2} dot={false} connectNulls={false} />
+            <Line
+              dataKey="observed50"
+              name="Observed (50 cm)"
+              stroke="#64748b"
+              strokeWidth={2.2}
+              dot={false}
+              connectNulls={false}
+              isAnimationActive={false}
+            />
             {executedSupportsTrajectory && (
               <Line
                 dataKey="trajectoryPred"
@@ -144,6 +152,7 @@ export default function ForecastChartCard({
                 strokeWidth={2.6}
                 dot={false}
                 connectNulls={false}
+                isAnimationActive={false}
               />
             )}
             {!isPersistence && (
@@ -154,6 +163,7 @@ export default function ForecastChartCard({
                 strokeWidth={0}
                 dot={{ r: 5, fill: "#0f766e", stroke: "#ffffff", strokeWidth: 2 }}
                 connectNulls={false}
+                isAnimationActive={false}
               />
             )}
             <Line
@@ -164,6 +174,7 @@ export default function ForecastChartCard({
               strokeDasharray="4 4"
               dot={false}
               connectNulls={false}
+              isAnimationActive={false}
             />
             {selectedHorizon === "24h" && activeHistoricalDetail && (
               <Line
@@ -173,6 +184,7 @@ export default function ForecastChartCard({
                 strokeWidth={0}
                 dot={{ r: 6, fill: "#16a34a", stroke: "#ffffff", strokeWidth: 2 }}
                 connectNulls={false}
+                isAnimationActive={false}
               />
             )}
           </LineChart>
@@ -197,11 +209,11 @@ export default function ForecastChartCard({
         ) : (
           <div className="notice info" style={{ marginTop: "12px" }}>
             <span>
-              Retrospective ground truth for <b>{activeHistoricalDetail.id}</b> is archived at <b>+24 hours</b>. Select the <b>+24 hours</b> pill to compare against actual field moisture.
+              Retrospective ground truth for <b>{activeHistoricalDetail.id}</b> is archived at <b>+24 hours</b>. Select <b>+24 hours</b> above to compare against actual field moisture.
             </span>
           </div>
         )
       )}
-    </article>
+    </div>
   );
 }

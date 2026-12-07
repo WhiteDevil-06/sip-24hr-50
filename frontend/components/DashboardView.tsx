@@ -29,6 +29,7 @@ import LiveDataReadinessView from "./dashboard/LiveDataReadinessView";
 
 interface Props {
   busy: boolean;
+  apiError: string | null;
   isCompatible: boolean;
   configValidation: ValidateConfigResponse | null;
   onNavigateDataConfig: () => void;
@@ -56,6 +57,7 @@ interface Props {
 export default function DashboardView(props: Props) {
   const {
     busy,
+    apiError,
     isCompatible,
     configValidation,
     onNavigateDataConfig,
@@ -134,6 +136,8 @@ export default function DashboardView(props: Props) {
 
   const activeHorizonData = horizonValueMap.get(selectedHorizon) ?? null;
   const predictedSM = activeHorizonData?.sm ?? null;
+  const moistureDelta =
+    predictedSM !== null && currentSM !== null ? predictedSM - currentSM : null;
 
   const endpointAdvisory = useMemo(() => {
     if (!hasResults) return null;
@@ -264,7 +268,7 @@ export default function DashboardView(props: Props) {
     return [Math.floor(minV - 1.5), Math.ceil(maxV + 1.5)];
   }, [chartData]);
 
-  // PART 1: Initial Dashboard Entry Page (ONLY two choices: Simulation & Live Data)
+  // PHASE 2: Initial Dashboard Entry Page (ONLY two choices: Simulation & Live Data)
   if (subView === "entry") {
     return (
       <div className="entry-wrapper">
@@ -314,7 +318,7 @@ export default function DashboardView(props: Props) {
     );
   }
 
-  // PART 3: Dedicated Live Data Integration-Readiness Page
+  // PHASE 6: Dedicated Live Data Integration-Readiness Page
   if (subView === "live") {
     return (
       <LiveDataReadinessView
@@ -324,14 +328,14 @@ export default function DashboardView(props: Props) {
     );
   }
 
-  // PART 1A, 1B & PART 2: Simulation Workspace
+  // PHASE 3 & 4: Unified Simulation Workspace
   return (
     <>
       {!isCompatible && configValidation && (
         <div
           className="notice warn"
           role="alert"
-          style={{ justifyContent: "space-between", alignItems: "center" }}
+          style={{ justifyContent: "space-between", alignItems: "center", flexWrap: "wrap" }}
         >
           <div style={{ display: "flex", gap: "8px", alignItems: "flex-start" }}>
             <ShieldAlert size={16} style={{ flexShrink: 0, marginTop: "2px" }} />
@@ -365,26 +369,42 @@ export default function DashboardView(props: Props) {
         currentInput={currentInput}
       />
 
+      {apiError && (
+        <div className="notice danger" role="alert">
+          <ShieldAlert size={16} style={{ flexShrink: 0, marginTop: "2px" }} />
+          <span>
+            <b>Prediction Error:</b> {apiError}
+          </span>
+        </div>
+      )}
+
       {!hasResults ? (
         <section className="card" role="region" aria-label="Prediction results placeholder">
           <div style={{ padding: "18px 8px", textAlign: "center" }}>
             <h3 className="card-title" style={{ marginBottom: "6px" }}>
-              Ready to Run Simulation
+              {busy ? "Running Soil Moisture Prediction..." : "Ready to Run Simulation"}
             </h3>
             <p className="card-sub" style={{ maxWidth: "560px", margin: "0 auto" }}>
-              Choose a historical IISc Berambadi episode and benchmark model above, then click <b>RUN PREDICTION</b> to generate soil-moisture predictions across all seven horizons (+1h to +48h).
+              {busy
+                ? "Evaluating all seven forecast horizons and Rain-Conditioned GRU scenarios on the backend."
+                : "Choose a historical IISc Berambadi episode and benchmark model above, then click RUN PREDICTION to generate forecasts across all seven horizons (+1 hour to +48 hours)."}
             </p>
           </div>
         </section>
       ) : (
-        <section className="card" role="region" aria-label="Prediction results">
-          <div className="card-head">
+        <section
+          className="card"
+          role="region"
+          aria-label="Prediction results"
+          style={{ display: "flex", flexDirection: "column", gap: "16px" }}
+        >
+          <div className="card-head" style={{ marginBottom: 0 }}>
             <div>
               <h2 className="card-title">
                 Prediction Results — {modelLabel(executedModel)}
               </h2>
               <p className="card-sub">
-                Select any forecast horizon pill below to inspect predicted soil moisture, irrigation threshold status, and rainfall scenario analysis.
+                Select any forecast horizon below to inspect predicted soil moisture, irrigation decision status, forecast trajectory, and rainfall scenario analysis.
               </p>
             </div>
             {hasPendingChanges && (
@@ -394,34 +414,95 @@ export default function DashboardView(props: Props) {
             )}
           </div>
 
-          <div
-            className="horizon-pills"
-            role="tablist"
-            aria-label="Forecast horizons"
-            style={{ marginBottom: "16px" }}
-          >
-            {HORIZON_OPTIONS.map((h) => {
-              const val = horizonValueMap.get(h)?.sm ?? null;
-              const isActive = selectedHorizon === h;
-              return (
-                <button
-                  key={h}
-                  type="button"
-                  role="tab"
-                  aria-selected={isActive}
-                  className={`horizon-pill ${isActive ? "active" : ""}`}
-                  onClick={() => onChangeSelectedHorizon(h)}
-                >
-                  <span>{HORIZON_DISPLAY_LABEL[h]}</span>
-                  <span className="horizon-pill-val">
-                    {val !== null ? `${val.toFixed(1)}%` : "Ready"}
-                  </span>
-                </button>
-              );
-            })}
+          {/* A. Selected Forecast Horizon */}
+          <div className="result-section">
+            <p className="result-section-label">A. Forecast Horizon</p>
+            <div className="horizon-pills" role="tablist" aria-label="Forecast horizons">
+              {HORIZON_OPTIONS.map((h) => {
+                const val = horizonValueMap.get(h)?.sm ?? null;
+                const isActive = selectedHorizon === h;
+                return (
+                  <button
+                    key={h}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    className={`horizon-pill ${isActive ? "active" : ""}`}
+                    onClick={() => onChangeSelectedHorizon(h)}
+                  >
+                    <span>{HORIZON_DISPLAY_LABEL[h]}</span>
+                    <span className="horizon-pill-val">
+                      {val !== null ? `${val.toFixed(1)}% VWC` : "—"}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          <div className="workspace-grid">
+          {/* B. Main Prediction Summary */}
+          <div className="result-section">
+            <p className="result-section-label">
+              B. Prediction Summary ({HORIZON_DISPLAY_LABEL[selectedHorizon]})
+            </p>
+            <div className="summary-kpi-band">
+              <div className="summary-kpi-tile primary">
+                <div className="summary-kpi-title">
+                  Predicted Soil Moisture ({HORIZON_DISPLAY_LABEL[selectedHorizon]})
+                </div>
+                <div className="summary-kpi-val">
+                  {predictedSM !== null ? `${predictedSM.toFixed(2)}% VWC` : "—"}
+                </div>
+                <div className="summary-kpi-sub">
+                  Benchmark model: {modelLabel(executedModel)}
+                </div>
+              </div>
+
+              <div className="summary-kpi-tile">
+                <div className="summary-kpi-title">Current Observed Soil Moisture</div>
+                <div className="summary-kpi-val">
+                  {currentSM !== null ? `${currentSM.toFixed(2)}% VWC` : "—"}
+                </div>
+                <div className="summary-kpi-sub">Latest 50 cm observation (t = 0)</div>
+              </div>
+
+              <div className="summary-kpi-tile">
+                <div className="summary-kpi-title">Change vs. Current Observed</div>
+                <div className="summary-kpi-val">
+                  {moistureDelta !== null
+                    ? `${moistureDelta >= 0 ? "+" : ""}${moistureDelta.toFixed(2)} pp`
+                    : "—"}
+                </div>
+                <div className="summary-kpi-sub">
+                  {moistureDelta === null
+                    ? "—"
+                    : moistureDelta > 0.05
+                    ? "Projected moisture increase"
+                    : moistureDelta < -0.05
+                    ? "Projected moisture depletion"
+                    : "Near steady-state"}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* C. Irrigation Decision */}
+          <div className="result-section">
+            <p className="result-section-label">C. Irrigation Decision</p>
+            <IrrigationDecisionCard
+              isCompatible={isCompatible}
+              predictedSM={predictedSM}
+              currentSM={currentSM}
+              endpointAdvisory={endpointAdvisory}
+              executedModel={executedModel}
+              selectedHorizon={selectedHorizon}
+              matchedTrajectory={matchedTrajectory}
+            />
+          </div>
+
+          {/* D. Soil Moisture Forecast Chart */}
+          <div className="result-section">
+            <p className="result-section-label">D. Soil Moisture Forecast Chart</p>
             <ForecastChartCard
               chartData={chartData}
               yDomain={yDomain}
@@ -432,23 +513,17 @@ export default function DashboardView(props: Props) {
               predictedSM={predictedSM}
               isCompatible={isCompatible}
             />
+          </div>
 
-            <div style={{ display: "flex", flexDirection: "column" }}>
-              <IrrigationDecisionCard
-                isCompatible={isCompatible}
-                predictedSM={predictedSM}
-                currentSM={currentSM}
-                endpointAdvisory={endpointAdvisory}
-                executedModel={executedModel}
-                selectedHorizon={selectedHorizon}
-                matchedTrajectory={matchedTrajectory}
-              />
-
-              <RainfallScenarioCard
-                selectedHorizon={selectedHorizon}
-                rainfallScenarios={rainfallScenarios}
-              />
-            </div>
+          {/* E. Additional Analysis — Rain-Conditioned GRU */}
+          <div className="result-section">
+            <p className="result-section-label">
+              E. Additional Analysis — Rain-Conditioned GRU
+            </p>
+            <RainfallScenarioCard
+              selectedHorizon={selectedHorizon}
+              rainfallScenarios={rainfallScenarios}
+            />
           </div>
         </section>
       )}

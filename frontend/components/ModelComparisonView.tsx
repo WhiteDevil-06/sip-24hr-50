@@ -30,15 +30,16 @@ const MODEL_KEYS: { key: ModelChoice; short: string; color: string }[] = [
 ];
 
 const METRIC_DEFINITIONS: { term: string; text: string }[] = [
-  { term: "MAE", text: "Average absolute difference between predicted and actual soil moisture (% VWC)." },
-  { term: "RMSE", text: "Prediction error metric that penalizes larger errors more heavily (% VWC)." },
-  { term: "R²", text: "Proportion of variance in observed soil moisture explained by the model." },
-  { term: "Precision", text: "Share of predicted irrigation alerts (< 18% VWC) that correspond to real deficit events." },
-  { term: "Recall", text: "Share of actual irrigation-deficit events correctly detected by the model." },
-  { term: "F1-score", text: "Harmonic mean balancing Precision and Recall into a single classification score." },
-  { term: "False Positives (FP)", text: "Unnecessary irrigation alerts issued when moisture stayed at or above 18% VWC." },
-  { term: "False Negatives (FN)", text: "Missed deficit events where moisture dropped below 18% VWC without an alert." },
-  { term: "Onset Recall", text: "Share of new drying transitions (starting ≥ 18% and crossing < 18% VWC) caught by the model." },
+  { term: "MAE", text: "Average absolute prediction error (% VWC)." },
+  { term: "RMSE", text: "Error metric that penalises larger mistakes more heavily (% VWC)." },
+  { term: "R²", text: "Measures how well predictions explain variation in observed values." },
+  { term: "Precision", text: "How often predicted irrigation alerts (< 18% VWC) are correct." },
+  { term: "Recall", text: "How many actual deficit events are detected by the model." },
+  { term: "F1-score", text: "Balance between precision and recall." },
+  { term: "False Positive", text: "An unnecessary irrigation alert when moisture stayed ≥ 18% VWC." },
+  { term: "False Negative", text: "A deficit event (< 18% VWC) missed by the model." },
+  { term: "Onset Recall", text: "How often newly developing deficit events (starting ≥ 18%, crossing < 18%) are detected." },
+  { term: "Balanced Accuracy", text: "Average of the recall for both classes." },
 ];
 
 function computeBalancedAccuracy(dm: any): number | null {
@@ -121,8 +122,12 @@ export default function ModelComparisonView({
             <div className="kpi-value" style={{ fontSize: "15.5px", color: "var(--primary-hover)" }}>
               Overall Accuracy &amp; Rain Events
             </div>
-            <p style={{ margin: "4px 0 0", fontSize: "12px", color: "#475569", lineHeight: 1.45 }}>
-              2-layer recurrent sequence model capturing long-range soil-moisture dynamics. Achieves the lowest 24h overall RMSE (1.2798%) and strongest rainfall-event RMSE (1.5153%).
+            <p style={{ margin: "6px 0 0", fontSize: "12px", color: "#475569", lineHeight: 1.45 }}>
+              <b>Model:</b> 2-layer recurrent sequence network (53,569 params).
+              <br />
+              <b>Strength:</b> Lowest 24h overall RMSE (1.2798%) and strongest rainfall-event RMSE (1.5153%).
+              <br />
+              <b>Trade-off:</b> Higher steady-dry MAE than Persistence and an under-converged +12h multi-horizon bias.
             </p>
           </div>
 
@@ -131,18 +136,26 @@ export default function ModelComparisonView({
             <div className="kpi-value" style={{ fontSize: "15.5px", color: "#2563eb" }}>
               Onset Detection &amp; Longer Horizons
             </div>
-            <p style={{ margin: "4px 0 0", fontSize: "12px", color: "#475569", lineHeight: 1.45 }}>
-              Compact gated recurrent model with fewer parameters than LSTM. Leads 24h onset crossing recall (89.17%) and longer multi-horizon forecasting (15h–48h).
+            <p style={{ margin: "6px 0 0", fontSize: "12px", color: "#475569", lineHeight: 1.45 }}>
+              <b>Model:</b> Compact 2-layer gated recurrent network.
+              <br />
+              <b>Strength:</b> Highest 24h onset crossing recall (89.17%) and leads longer multi-horizon forecasts (15h–48h).
+              <br />
+              <b>Trade-off:</b> Slightly higher overall 24h RMSE (1.2981%) and more false alerts than LSTM.
             </p>
           </div>
 
           <div className="kpi-card">
             <span className="kpi-label">XGBoost</span>
             <div className="kpi-value" style={{ fontSize: "15.5px", color: "#7c3aed" }}>
-              Short Horizons &amp; Rapid Transitions
+              Short Horizons &amp; Rapid Shifts
             </div>
-            <p style={{ margin: "4px 0 0", fontSize: "12px", color: "#475569", lineHeight: 1.45 }}>
-              Gradient-boosted decision trees using engineered lag and hydrological summary features. Leads short horizons (1h–12h) and rapid-transition RMSE (2.8102%).
+            <p style={{ margin: "6px 0 0", fontSize: "12px", color: "#475569", lineHeight: 1.45 }}>
+              <b>Model:</b> Gradient-boosted trees on lag and hydrological summary features.
+              <br />
+              <b>Strength:</b> Leads short horizons (1h–12h) and rapid-transition RMSE (2.8102%).
+              <br />
+              <b>Trade-off:</b> Requires 7 separate horizon models and lacks a continuous hourly trajectory decoder.
             </p>
           </div>
 
@@ -151,8 +164,12 @@ export default function ModelComparisonView({
             <div className="kpi-value" style={{ fontSize: "15.5px", color: "#d97706" }}>
               Steady-Dry Reference Baseline
             </div>
-            <p style={{ margin: "4px 0 0", fontSize: "12px", color: "#475569", lineHeight: 1.45 }}>
-              Assumes future moisture equals current observed moisture (y_hat = y_t). Very accurate during slow steady-dry periods (0.4081% RMSE), but has 0.00% onset crossing recall.
+            <p style={{ margin: "6px 0 0", fontSize: "12px", color: "#475569", lineHeight: 1.45 }}>
+              <b>Model:</b> Zero-parameter baseline assuming future moisture equals current moisture (y_hat = y_t).
+              <br />
+              <b>Strength:</b> Lowest steady-dry RMSE (0.4081%) when soil moisture changes slowly.
+              <br />
+              <b>Trade-off:</b> 0.00% onset crossing recall — cannot anticipate newly developing drying events.
             </p>
           </div>
         </div>
