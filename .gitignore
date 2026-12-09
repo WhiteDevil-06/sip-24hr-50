@@ -58,6 +58,12 @@ data/processed/*
 *.onnx
 !models/*.pt
 !models/*.pkl
+!experiments/model_comparison/checkpoints/gru_best.pt
+!experiments/multi_horizon/checkpoints/gru_multi_horizon.pt
+!experiments/multi_horizon/checkpoints/lstm_multi_horizon.pt
+!experiments/forecast_window/checkpoints/traj_gru_best.pt
+!experiments/forecast_window/checkpoints/traj_lstm_best.pt
+!experiments/rainfall_scenarios/checkpoints/rain_conditioned_gru.pt
 
 # IDE & OS
 .vscode/
