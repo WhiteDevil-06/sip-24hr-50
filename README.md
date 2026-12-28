@@ -134,7 +134,36 @@ npm run dev
 
 Open http://localhost:3000 and check http://127.0.0.1:8000/health. For serving alone use backend/requirements.txt. For a repeatable Windows installation use requirements-win-py313.lock. Optional offline plots use requirements-plots.txt in a separate environment. See [current validation](docs/VALIDATION.md) for the plotting advisory and all test commands.
 
-## 8. Original benchmark results\n\nThese archived scores use the original rainfall filling policy. The [complete-observation evaluation](docs/observed_metrics.json) scores the same saved weights on 51,573 test windows with observed histories.
+## 8. Model evaluation
+
+### Latest results on complete observations
+
+On December 28, 2026, we evaluated the saved models without retraining. Each of the **51,573 test windows** contains 96 consecutive observations at 15-minute intervals and a measured soil moisture target 24 hours after the last input. Excluding histories with missing rainfall readings removed 441 windows from the original test set.
+
+| Model | MAE (% VWC) | RMSE (% VWC) | R² |
+| :--- | ---: | ---: | ---: |
+| Persistence baseline | 0.6962 | 1.4245 | 0.8305 |
+| Univariate LSTM | 0.6662 | 1.2812 | 0.8629 |
+| Multivariate LSTM (deployed) | 0.7288 | 1.2833 | 0.8625 |
+| GRU | 0.7172 | 1.3528 | 0.8472 |
+| XGBoost | 0.8500 | 1.5006 | 0.8120 |
+
+The univariate LSTM had the lowest MAE and RMSE. The deployed five-feature LSTM improved RMSE over persistence but had higher MAE. Errors are in percentage points of volumetric water content (VWC).
+
+### Rainfall scenarios
+
+Of 51,285 windows with complete future rainfall records, 11,832 had more than 2 mm of rain over the next 24 hours. The rain-conditioned GRU produced these results on that subset only.
+
+| Rainfall input | MAE (% VWC) | RMSE (% VWC) | R² |
+| :--- | ---: | ---: | ---: |
+| Observed future rainfall | 0.9781 | 1.7213 | 0.6547 |
+| Zero rainfall | 1.5030 | 2.3093 | 0.3786 |
+
+Observed future rainfall is available only in hindsight. This comparison measures sensitivity to rainfall assumptions. See the [recorded results](docs/observed_metrics.json) and [verification commands](docs/VALIDATION.md).
+
+### Original benchmark results
+
+The archived scores below use the original rainfall filling policy.
 
 Evaluated on the held-out unseen chronological test set (Jan 1, 2024 – Jun 30, 2025; 52,014 samples) predicting `SM_50cm` 24 hours into the future (96 steps @ 15-min sampling interval):
 
@@ -150,19 +179,31 @@ The five-feature model was selected for sensor context. The univariate model has
 
 ## 9. API Reference & Verification Endpoints
 
-The FastAPI backend exposes typed REST endpoints documented interactively at `http://localhost:8000/docs`:
+With the backend running, open the [interactive API documentation](http://127.0.0.1:8000/docs) to inspect request and response schemas. The [API contract](docs/API_CONTRACT.md) covers input validation and examples.
 
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
-| `GET` | `/health` | Service status, device, model version, and startup verification |
-| `POST` | `/api/v1/predict` | 24-hour forecast from 96 historical observations |
-| `GET` | `/api/v1/historical-samples` | Catalog of 5 real 2024 test split episodes with retrospective targets |
-| `GET` | `/api/v1/historical-samples/{id}` | Full 96-step sequence (5 features) for historical test replay |
-| `GET` | `/api/v1/metrics` | Empirical evaluation benchmarks across models |
-| `GET` | `/api/forecast` | Dashboard-ready payload for Next.js frontend |
-| `GET` | `/api/health` | Health alias for dashboard connectivity indicator |
+| `GET` | `/` | Service information and links |
+| `GET` | `/health` | Service status, device and model version |
+| `GET` | `/api/health` | Dashboard alias for the health check |
+| `GET` | `/api/v1/readiness` | Startup status for each model capability |
+| `GET` | `/api/v1/physical-configs` | Sensor configurations and compatibility information |
+| `POST` | `/api/v1/physical-configs/validate` | Check sensors, depth, units and sampling interval |
+| `POST` | `/api/v1/predict` | Single 24-hour prediction from 96 observations |
+| `POST` | `/api/v1/predict/compare-models` | Compare LSTM, GRU, XGBoost and persistence on the same inputs |
+| `POST` | `/api/v1/predict/multi-horizon` | Predictions at 1, 4, 8, 12, 15, 24 and 48 hours |
+| `POST` | `/api/v1/predict/trajectory` | Hourly predictions over 24 hours and threshold crossings |
+| `POST` | `/api/v1/predict/rainfall-scenarios` | Forecasts under different future rainfall assumptions |
+| `POST` | `/api/v1/predict/rolling-step` | Update the observation window and forecast the next target |
+| `GET` | `/api/v1/historical-samples` | Catalog of historical test episodes and observed targets |
+| `GET` | `/api/v1/historical-samples/{sample_id}` | One 96-step, five-feature history for replay |
+| `GET` | `/api/v1/rolling-episodes` | Catalog of 48-hour episodes for rolling forecasts |
+| `GET` | `/api/v1/rolling-episodes/{episode_id}` | One 192-step episode for rolling replay |
+| `GET` | `/api/forecast` | Dashboard forecast using the first historical sample |
+| `GET` | `/api/v1/metrics` | Archived model evaluation metrics |
+| `GET` | `/api/v1/research-benchmarks` | Archived results from the research experiments |
 
-### 10. Dashboard modes
+## 10. Dashboard modes
 
 Simulation runs five real historical episodes. The 24-hour summary and retrospective error use scalar forecasts. The irrigation analysis uses a separate hourly trajectory for LSTM and GRU. Other horizons use horizon-specific predictions. Live Data shows hardware readiness only. Custom inputs and rolling updates are available through the [API](docs/API_CONTRACT.md).
 
