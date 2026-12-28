@@ -12,8 +12,8 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-import pickle
 import numpy as np
+from src.preprocessing import load_scalers
 from src.baseline import NaivePersistenceBaseline
 
 
@@ -36,9 +36,7 @@ def main():
     print(f"  Test samples:       {len(X_test):,}")
 
     # 2. Load target scaler for unscaled physical evaluation (% VWC)
-    target_scaler_path = model_dir / "target_scaler.pkl"
-    with open(target_scaler_path, "rb") as f:
-        target_scaler = pickle.load(f)
+    _, target_scaler = load_scalers(model_dir)
 
     baseline = NaivePersistenceBaseline(target_idx=0)
 

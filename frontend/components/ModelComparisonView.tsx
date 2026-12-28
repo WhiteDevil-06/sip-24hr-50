@@ -16,8 +16,10 @@ import {
 } from "recharts";
 import type { ModelChoice } from "./types";
 
+import type { DecisionMetrics, ResearchBenchmarks } from "../lib/api";
+
 interface Props {
-  benchmarks: Record<string, any> | null;
+  benchmarks: ResearchBenchmarks | null;
   activeModel: ModelChoice;
   onUseModelOnDashboard: (model: ModelChoice) => void;
 }
@@ -42,7 +44,7 @@ const METRIC_DEFINITIONS: { term: string; text: string }[] = [
   { term: "Balanced Accuracy", text: "Average of the recall for both classes." },
 ];
 
-function computeBalancedAccuracy(dm: any): number | null {
+function computeBalancedAccuracy(dm: DecisionMetrics): number | null {
   if (!dm) return null;
   const tp = Number(dm.tp);
   const fn = Number(dm.fn_missed_events ?? dm.fn_missed_irrigation);
@@ -86,7 +88,7 @@ export default function ModelComparisonView({
 
   const multiHorizonChartData = useMemo(() => {
     if (!benchMulti?.horizons || !benchMulti?.models) return [];
-    return benchMulti.horizons.map((h: any) => ({
+    return benchMulti.horizons.map((h) => ({
       horizon: h.label,
       LSTM: benchMulti.models.lstm.horizons[h.label]?.[mhMetric],
       GRU: benchMulti.models.gru.horizons[h.label]?.[mhMetric],
@@ -95,7 +97,7 @@ export default function ModelComparisonView({
     }));
   }, [benchMulti, mhMetric]);
 
-  if (!benchmarks) {
+  if (!bench24h || !benchMulti || !benchDecision) {
     return (
       <div className="card">
         <p className="card-sub">Loading verified held-out benchmark results (IISc Berambadi 2024–2025 test set)...</p>
@@ -111,7 +113,7 @@ export default function ModelComparisonView({
           <div>
             <h2 className="card-title">Model Overview</h2>
             <p className="card-sub">
-              Four benchmark models evaluated on the held-out 2024–2025 IISc Berambadi test set (N = 52,014 windows). No single model dominates every objective — strengths vary across overall accuracy, rainfall response, rapid transitions, irrigation-event detection, and forecast horizon.
+              Archived 2024–2025 evaluation on {bench24h.dataset.test_windows.toLocaleString("en-US")} overlapping windows. The original analysis filled missing rainfall. See the separate complete-observation evaluation in the project validation report.
             </p>
           </div>
         </div>
@@ -123,11 +125,11 @@ export default function ModelComparisonView({
               Overall Accuracy &amp; Rain Events
             </div>
             <p style={{ margin: "6px 0 0", fontSize: "12px", color: "#475569", lineHeight: 1.45 }}>
-              <b>Model:</b> 2-layer recurrent sequence network (53,569 params).
+              <b>Model:</b> 2-layer recurrent sequence network ({bench24h.models.lstm.param_count?.toLocaleString("en-US")} params).
               <br />
-              <b>Strength:</b> Lowest 24h overall RMSE (1.2798%) and strongest rainfall-event RMSE (1.5153%).
+              <b>Strength:</b> Lowest 24h overall RMSE ({bench24h.models.lstm.test_metrics.rmse.toFixed(4)}%) and strongest rainfall-event RMSE ({bench24h.models.lstm.regime_metrics.rainfall_events.rmse.toFixed(4)}%).
               <br />
-              <b>Trade-off:</b> Higher steady-dry MAE than Persistence and an under-converged +12h multi-horizon bias.
+              <b>Trade-off:</b> Higher steady-dry MAE than Persistence and higher error at +12h in the multi-horizon evaluation.
             </p>
           </div>
 
@@ -139,9 +141,9 @@ export default function ModelComparisonView({
             <p style={{ margin: "6px 0 0", fontSize: "12px", color: "#475569", lineHeight: 1.45 }}>
               <b>Model:</b> Compact 2-layer gated recurrent network.
               <br />
-              <b>Strength:</b> Highest 24h onset crossing recall (89.17%) and leads longer multi-horizon forecasts (15h–48h).
+              <b>Strength:</b> Highest 24h onset crossing recall ({(bench24h.models.gru.decision_metrics.onset_crossing_recall * 100).toFixed(2)}%) and leads longer multi-horizon forecasts (15h–48h).
               <br />
-              <b>Trade-off:</b> Slightly higher overall 24h RMSE (1.2981%) and more false alerts than LSTM.
+              <b>Trade-off:</b> Slightly higher overall 24h RMSE ({bench24h.models.gru.test_metrics.rmse.toFixed(4)}%) and more false alerts than LSTM.
             </p>
           </div>
 
@@ -153,7 +155,7 @@ export default function ModelComparisonView({
             <p style={{ margin: "6px 0 0", fontSize: "12px", color: "#475569", lineHeight: 1.45 }}>
               <b>Model:</b> Gradient-boosted trees on lag and hydrological summary features.
               <br />
-              <b>Strength:</b> Leads short horizons (1h–12h) and rapid-transition RMSE (2.8102%).
+              <b>Strength:</b> Leads short horizons (1h–12h) and rapid-transition RMSE ({bench24h.models.xgboost.regime_metrics.rapid_transitions.rmse.toFixed(4)}%).
               <br />
               <b>Trade-off:</b> Requires 7 separate horizon models and lacks a continuous hourly trajectory decoder.
             </p>
@@ -167,7 +169,7 @@ export default function ModelComparisonView({
             <p style={{ margin: "6px 0 0", fontSize: "12px", color: "#475569", lineHeight: 1.45 }}>
               <b>Model:</b> Zero-parameter baseline assuming future moisture equals current moisture (y_hat = y_t).
               <br />
-              <b>Strength:</b> Lowest steady-dry RMSE (0.4081%) when soil moisture changes slowly.
+              <b>Strength:</b> Lowest steady-dry RMSE ({bench24h.models.persistence.regime_metrics.steady_dry.rmse.toFixed(4)}%) when soil moisture changes slowly.
               <br />
               <b>Trade-off:</b> 0.00% onset crossing recall — cannot anticipate newly developing drying events.
             </p>
@@ -180,7 +182,7 @@ export default function ModelComparisonView({
         <section className="card" role="region" aria-label="Performance comparison">
           <div className="card-head">
             <div>
-              <h2 className="card-title">Performance Comparison (24-Hour Forecast, N = 52,014)</h2>
+              <h2 className="card-title">Performance Comparison (24-Hour Forecast, N = {bench24h.dataset.test_windows.toLocaleString("en-US")})</h2>
               <p className="card-sub">
                 Held-out forecast accuracy and irrigation-threshold classification (&lt; 18.0% VWC MAD trigger).
               </p>
@@ -238,8 +240,8 @@ export default function ModelComparisonView({
                     return (
                       <div className="chart-tooltip">
                         <div className="chart-tooltip-title">{label}</div>
-                        {payload.map((p: any) => (
-                          <div key={p.dataKey} className="chart-tooltip-row">
+                        {payload.map((p) => (
+                          <div key={String(p.dataKey)} className="chart-tooltip-row">
                             <i className="legend-swatch" style={{ background: p.color, width: "7px", height: "7px" }} />
                             <span>{p.name}:</span>
                             <b>
@@ -351,7 +353,7 @@ export default function ModelComparisonView({
         <section className="card" role="region" aria-label="Multi-horizon forecast performance">
           <div className="card-head">
             <div>
-              <h2 className="card-title">Multi-Horizon Forecast Performance (1h – 48h, N = 51,822)</h2>
+              <h2 className="card-title">Multi-Horizon Forecast Performance (1h – 48h, N = {benchMulti.dataset.test_windows.toLocaleString("en-US")})</h2>
               <p className="card-sub">
                 <b>Architecture note:</b> Multi-Output LSTM and GRU each train a <b>single shared 7-output model</b>, whereas Direct XGBoost trains <b>7 separate horizon-specific models</b> (one per lead time).
               </p>
@@ -416,8 +418,8 @@ export default function ModelComparisonView({
                       return (
                         <div className="chart-tooltip">
                           <div className="chart-tooltip-title">Horizon +{label}</div>
-                          {payload.map((p: any) => (
-                            <div key={p.dataKey} className="chart-tooltip-row">
+                          {payload.map((p) => (
+                            <div key={String(p.dataKey)} className="chart-tooltip-row">
                               <i className="legend-swatch" style={{ background: p.color, width: "7px", height: "7px" }} />
                               <span>{p.name}:</span>
                               <b>
@@ -445,7 +447,7 @@ export default function ModelComparisonView({
                 <thead>
                   <tr>
                     <th>Model</th>
-                    {benchMulti.horizons.map((h: any) => (
+                    {benchMulti.horizons.map((h) => (
                       <th key={h.label}>{h.label} ({mhMetric.toUpperCase()})</th>
                     ))}
                   </tr>
@@ -456,7 +458,7 @@ export default function ModelComparisonView({
                     return (
                       <tr key={key}>
                         <td><b>{m.display_name}</b></td>
-                        {benchMulti.horizons.map((h: any) => (
+                        {benchMulti.horizons.map((h) => (
                           <td key={h.label}>{m.horizons[h.label]?.[mhMetric]}</td>
                         ))}
                       </tr>
@@ -468,7 +470,7 @@ export default function ModelComparisonView({
           )}
 
           <p className="card-sub" style={{ marginTop: "10px" }}>
-            Empirical note: Direct XGBoost leads short lead times (1h–12h), while Multi-Output GRU leads 15h–48h. The 12h Multi-Output LSTM RMSE spike (1.6663% test; 1.8850% val) is verified across both splits as an under-converged joint 7-output bias rather than an indexing defect.
+            Direct XGBoost achieved the lowest RMSE at 1–12 hours. The multi-output GRU led at 15–48 hours. The dashboard uses the separately trained scalar model for the 24-hour summary.
           </p>
         </section>
       )}
@@ -480,7 +482,7 @@ export default function ModelComparisonView({
             <div>
               <h2 className="card-title">Irrigation Decision Performance: Endpoint vs. Forecast Window</h2>
               <p className="card-sub">
-                Compares <b>Scalar Endpoint Prediction</b> (checking only whether moisture at +24h is &lt; 18% VWC) against <b>Forecast-Window Trajectory Prediction</b> (checking whether any hourly step across +1h to +24h crosses below 18% VWC, N = 52,014).
+                Compares <b>Scalar Endpoint Prediction</b> (checking only whether moisture at +24h is &lt; 18% VWC) against <b>Forecast-Window Trajectory Prediction</b> (hourly predictions checked against 15-minute observations below 18% VWC, N = {benchDecision.test_windows.toLocaleString("en-US")}).
               </p>
             </div>
           </div>
@@ -529,7 +531,9 @@ export default function ModelComparisonView({
 
           <div className="notice info" style={{ marginTop: "12px" }}>
             <span>
-              <b>Class-Balance &amp; Interpretation Caveat:</b> Because <b>95.60%</b> of evaluated 24-hour windows cross below 18% VWC (49,723 / 52,014, including 38,571 already below 18% at t = 0), headline F1-score is high across all methods. <b>F1-score alone does not establish agronomic superiority.</b> Onset Crossing Recall (55.96% Trajectory GRU vs 11.59% 24h Scalar LSTM), Balanced Accuracy, and False Positive / False Negative trade-offs provide the clearer operational comparison.
+              <b>Interpretation</b> · {(100 * benchDecision.true_window_crossings / benchDecision.test_windows).toFixed(2)}% of windows have a below-threshold observation.
+              Always alerting would score {(2 * benchDecision.true_window_crossings / (benchDecision.test_windows + benchDecision.true_window_crossings)).toFixed(4)} F1.
+              Compare onset recall and false alarms as well. Hourly predictions can miss dips between hours.
             </span>
           </div>
         </section>

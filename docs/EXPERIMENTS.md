@@ -32,3 +32,9 @@ This document records all baseline and model training runs, dataset configuratio
 Both **Univariate LSTM** and **Multivariate LSTM** outperform the Persistence baseline by a decisive margin ($\Delta R^2 \approx +0.032$, RMSE reduced by ~10%).
 - For the standard deployment, the **Multivariate LSTM (`best_model.pt`)** is selected as the primary production model because it provides Rahul's FastAPI backend and Ram Charan's web dashboard with dynamic response to precipitation and multi-depth temperature changes.
 - The **Univariate model (`lstm_univariate.pt`)** is preserved as an ultra-lightweight fallback when auxiliary atmospheric sensors are unavailable.
+
+## Frozen checkpoint replay · 2026-12-28
+
+See the [execution record](VALIDATION.md) and [measured scores](observed_metrics.json). The archived table above includes 441 test windows with missing rainfall inputs. The corrected pipeline retained 127,777 training, 30,741 validation and 51,573 test windows. The deployed LSTM scored MAE 0.7288, RMSE 1.2833 and R² 0.8625. The univariate LSTM scored 0.6662, 1.2812 and 0.8629 respectively. These scores assess unchanged weights. Training history still reflects the original preprocessing.
+
+On 11,832 complete windows with more than 2 mm future rain, the rain-conditioned GRU achieved RMSE 1.7213 with measured future rainfall and 2.3093 with zero rain. This is a conditional experiment. It does not measure operational weather forecasting. In the original 11,152 onset windows, 3,603 dips fell strictly between hourly samples. Report onset recall and false alarms alongside F1. Overlapping windows are not distinct field incidents.

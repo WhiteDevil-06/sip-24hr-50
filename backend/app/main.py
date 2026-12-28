@@ -10,7 +10,7 @@ Endpoints (per frozen API_CONTRACT.md):
 """
 
 import json
-import math
+import os
 import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
@@ -19,7 +19,8 @@ from typing import List, Optional
 
 import numpy as np
 import torch
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -40,7 +41,6 @@ from app.model_loader import (
     get_scaler_meta,
     is_loaded,
     load_artifacts,
-    load_error,
 )
 from app.research_loader import (
     get_multi_horizon_model,
@@ -50,6 +50,7 @@ from app.research_loader import (
     get_rain_conditioned_gru,
     get_trajectory_model,
     load_research_benchmarks,
+    preload_research,
 )
 from app.rolling import (
     advance_rolling_window,
@@ -96,6 +97,7 @@ from app.schemas import (
 async def lifespan(app: FastAPI):
     """Load model artifacts once at startup."""
     load_artifacts()
+    app.state.capabilities = preload_research()
     yield
 
 
@@ -108,11 +110,42 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],   # Phase 8: tighten to frontend origin in production
+    allow_origins=[
+        origin.strip() for origin in os.getenv(
+            "SOILCAST_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"
+        ).split(",") if origin.strip() and origin.strip() != "*"
+    ],
     allow_credentials=False,
     allow_methods=["GET", "POST"],
-    allow_headers=["*"],
+    allow_headers=["Content-Type"],
+    expose_headers=["X-SoilCast-Source"],
 )
+
+
+@app.exception_handler(FloatingPointError)
+async def invalid_output(request: Request, exc: FloatingPointError) -> JSONResponse:
+    """Never emit advisories based on a non-finite forecast."""
+    return JSONResponse(status_code=503, content={"detail": "Forecast unavailable"})
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_payload(request: Request, exc: RequestValidationError) -> JSONResponse:
+    """Keep timestamp errors distinct and never echo NaN or raw sensor arrays."""
+    errors = exc.errors()
+    status = 422
+    if request.url.path.startswith("/api/v1/predict") and any(
+        error["type"] != "timestamp_sequence" for error in errors
+    ):
+        status = 400
+    error = errors[0]
+    location = ".".join(map(str, error["loc"]))
+    return JSONResponse(status_code=status, content={"detail": f"{location}: {error['msg']}"})
+
+
+def require_capability(key: str) -> None:
+    """Do not retry failed model loads on requests."""
+    if not getattr(app.state, "capabilities", {}).get(key):
+        raise HTTPException(503, "Requested model unavailable")
 
 
 @app.get("/", tags=["root"])
@@ -140,10 +173,10 @@ def root() -> dict:
 def health() -> HealthResponse:
     """Service health status and model load confirmation."""
     loaded = is_loaded()
-    err = load_error()
+    capabilities = getattr(app.state, "capabilities", {})
     meta = get_model_meta() if loaded else {}
     return HealthResponse(
-        status="healthy" if loaded else "degraded",
+        status="healthy" if loaded and capabilities and all(capabilities.values()) else "degraded",
         model_loaded=loaded,
         model_version=meta.get("model_architecture", "SoilMoistureLSTM") + "-v1",
         features_count=len(meta.get("input_features", [])),
@@ -153,6 +186,12 @@ def health() -> HealthResponse:
 
 
 # Phase 8 alias consumed by frontend lib/api.ts
+@app.get("/api/v1/readiness", tags=["health"])
+def readiness() -> dict[str, bool]:
+    """Expose per-model startup state without disclosing paths or tracebacks."""
+    return {"primary": is_loaded(), **getattr(app.state, "capabilities", {})}
+
+
 @app.get("/api/health", response_model=HealthResponse, tags=["health"])
 def api_health() -> HealthResponse:
     return health()
@@ -165,7 +204,7 @@ def _assert_ready_and_compatible(config_id: Optional[str]) -> None:
     if not is_loaded():
         raise HTTPException(
             status_code=503,
-            detail=f"Model not initialized. Startup error: {load_error()}",
+            detail="Model not initialized.",
         )
     if config_id is not None:
         compat = validate_physical_configuration(config_id=config_id)
@@ -437,6 +476,7 @@ def predict_compare_models(body: PredictRequest) -> CompareModelsResponse:
 
     entries: List[ModelComparisonEntry] = []
 
+    require_capability("compare")
     # 1. Multivariate LSTM
     t0 = time.perf_counter()
     with torch.no_grad():
@@ -483,12 +523,15 @@ def predict_compare_models(body: PredictRequest) -> CompareModelsResponse:
     ))
 
     # 4. Naive Persistence
+    t0 = time.perf_counter()
+    persistence = float(body.features["SM_50cm"][-1])
+    persistence_ms = (time.perf_counter() - t0) * 1000
     entries.append(ModelComparisonEntry(
         model_id="persistence",
         display_name="Naive Persistence",
-        predicted_sm_50cm=round(current_sm, 4),
+        predicted_sm_50cm=round(persistence, 4),
         predicted_change_24h=0.0,
-        latency_ms=0.001,
+        latency_ms=round(persistence_ms, 6),
         irrigation_advisory=IrrigationAdvisory(**build_irrigation_advisory(current_sm, current_sm, model_meta)),
     ))
 
@@ -512,6 +555,8 @@ def predict_multi_horizon(body: MultiHorizonRequest) -> MultiHorizonResponse:
     scaled = scale_input(body.features, scaler)
 
     arch = body.arch.lower()
+    if arch in ("gru", "lstm", "xgboost"):
+        require_capability(f"multi_{arch}")
     if arch in ("gru", "lstm"):
         x_t = torch.from_numpy(scaled)
         with torch.no_grad():
@@ -570,6 +615,7 @@ def predict_trajectory(body: TrajectoryRequest) -> TrajectoryResponse:
     if arch not in ("gru", "lstm"):
         raise HTTPException(status_code=422, detail="arch must be 'gru' or 'lstm'")
 
+    require_capability(f"trajectory_{arch}")
     with torch.no_grad():
         raw_vec = get_trajectory_model(arch)(x_t).squeeze(0).numpy().tolist()
 
@@ -624,6 +670,7 @@ def predict_rainfall_scenarios(body: RainfallScenarioRequest) -> RainfallScenari
     last_dt = datetime.fromisoformat(last_ts.replace("Z", "+00:00"))
     disclaimer = "Conditional scenario forecast assuming hypothetical future rainfall — NOT a guaranteed weather forecast."
 
+    require_capability("rain")
     rain_model = get_rain_conditioned_gru()
     defs = [
         ("no_rain", "No Future Rainfall (0 mm)", 0.0),
@@ -677,7 +724,13 @@ def predict_rainfall_scenarios(body: RainfallScenarioRequest) -> RainfallScenari
 @app.get("/api/v1/research-benchmarks", tags=["research"])
 def research_benchmarks() -> dict:
     """Serve verified empirical benchmark JSON outputs from Phases 1-4."""
-    return load_research_benchmarks()
+    try:
+        results = load_research_benchmarks()
+    except (OSError, ValueError):
+        raise HTTPException(503, "Benchmark files unreadable")
+    if not all(results.values()):
+        raise HTTPException(503, "Benchmark suite incomplete")
+    return results
 
 
 
@@ -687,13 +740,14 @@ def research_benchmarks() -> dict:
 @app.get("/api/v1/metrics", response_model=MetricsResponse, tags=["metrics"])
 def metrics() -> MetricsResponse:
     """Return verified empirical benchmark metrics from Phase 5 evaluation."""
+    records = research_benchmarks()["phase1_model_comparison"]
     return MetricsResponse(
         test_dataset="Held-Out Unseen Test Split (Jan 1, 2024 – Jun 30, 2025)",
-        total_test_samples=52014,
+        total_test_samples=records["dataset"]["test_windows"],
         models={
-            "persistence_baseline": {"mae": 0.6949, "rmse": 1.4206, "r2": 0.8303},
-            "univariate_lstm": {"mae": 0.6639, "rmse": 1.2772, "r2": 0.8628},
-            "multivariate_lstm_champion": {"mae": 0.7271, "rmse": 1.2798, "r2": 0.8623},
+            "persistence_baseline": records["models"]["persistence"]["test_metrics"],
+            "univariate_lstm": records["univariate_reference"]["test_metrics"],
+            "multivariate_lstm_champion": records["models"]["lstm"]["test_metrics"],
         },
     )
 
@@ -702,75 +756,22 @@ def metrics() -> MetricsResponse:
 # Phase 8: /api/forecast — frontend-friendly endpoint consumed by lib/api.ts
 # ---------------------------------------------------------------------------
 @app.get("/api/forecast", response_model=ForecastApiResponse, tags=["forecast"])
-def forecast() -> ForecastApiResponse:
-    """
-    Returns a ready-to-render payload for the Next.js dashboard.
-    Uses the last 96 15-min slots ending at 'now' as synthetic observed data,
-    then runs the model to produce a 24-hour single-step prediction.
-    The observed sequence is synthesised from a realistic steady value so the
-    endpoint works without live sensor data being posted; in real deployment
-    this should be replaced with a database or data-stream lookup.
-    """
-    if not is_loaded():
-        raise HTTPException(status_code=503, detail="Model not ready")
-
-    scaler = get_scaler_meta()
-    model_meta = get_model_meta()
-    model_metrics = get_model_meta().get("test_metrics", {})
-    now = datetime.now(timezone.utc).replace(second=0, microsecond=0)
-
-    # Build 96-step synthetic observed sequence ending at 'now'
-    # Use a realistic mid-range SM_50cm value as a stable demo signal
-    SM_DEMO = 22.5
-    SM5_DEMO = 24.0
-    T50_DEMO = 26.0
-    T5_DEMO = 25.5
-    PREC_DEMO = 0.0
-
-    observed_timestamps = [
-        (now - timedelta(minutes=15 * (95 - i))).isoformat() for i in range(96)
-    ]
-    raw_features = {
-        "SM_50cm": [SM_DEMO] * 96,
-        "SM_5cm": [SM5_DEMO] * 96,
-        "Temp_50cm": [T50_DEMO] * 96,
-        "Temp_5cm": [T5_DEMO] * 96,
-        "Precipitation": [PREC_DEMO] * 96,
-    }
-
-    model = get_model()
-    scaled = scale_input(raw_features, scaler)
-    x = torch.from_numpy(scaled)
-    with torch.no_grad():
-        raw_pred = model(x).item()
-
-    pred_sm = inverse_scale_target(raw_pred, scaler)
-    forecast_ts = now + timedelta(hours=24)
-
-    observed = [
-        Observation(timestamp=ts, value=SM_DEMO)
-        for ts in observed_timestamps
-    ]
-    predictions = [
-        Observation(timestamp=forecast_ts.isoformat(), value=round(pred_sm, 4))
-    ]
-
+def forecast(response: Response) -> ForecastApiResponse:
+    """Replay a named historical episode when a client supplies no observations."""
+    episodes = get_historical_samples()
+    if not episodes:
+        raise HTTPException(503, "Historical observations unavailable")
+    episode = episodes[0]
+    body = PredictRequest(timestamps=episode["timestamps"], features=episode["features"])
+    result = predict(body)
+    baseline = metrics().models["persistence_baseline"]
+    response.headers["X-SoilCast-Source"] = f"historical/{episode['id']}"
     return ForecastApiResponse(
-        target="SM_50cm",
-        horizon_hours=24,
-        interval_minutes=15,
-        generated_at=now.isoformat(),
-        observed=observed,
-        predictions=predictions,
-        metrics={
-            "mae": model_metrics.get("mae"),
-            "rmse": model_metrics.get("rmse"),
-            "r2": model_metrics.get("r2"),
-        },
-        baseline={
-            "name": "Persistence baseline",
-            "mae": 0.6949,
-            "rmse": 1.4206,
-            "r2": 0.8303,
-        },
+        target="SM_50cm", horizon_hours=24, interval_minutes=15,
+        generated_at=datetime.now(timezone.utc).isoformat(),
+        observed=[Observation(timestamp=t, value=v)
+                  for t, v in zip(body.timestamps, body.features["SM_50cm"])],
+        predictions=[Observation(timestamp=result.forecast_timestamp, value=result.predicted_sm_50cm)],
+        metrics=get_model_meta()["test_metrics"],
+        baseline={"name": "Persistence baseline", **baseline.model_dump()},
     )

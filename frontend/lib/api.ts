@@ -230,8 +230,12 @@ const base = (
   process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000"
 ).replace(/\/+$/, "");
 
+function request(url: string, options: RequestInit) {
+  return fetch(url, { ...options, signal: AbortSignal.timeout(30000) });
+}
+
 async function postJson<T>(path: string, body: unknown): Promise<T> {
-  const response = await fetch(`${base}${path}`, {
+  const response = await request(`${base}${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -253,8 +257,10 @@ async function postJson<T>(path: string, body: unknown): Promise<T> {
 export async function checkApiHealth(): Promise<boolean> {
   if (!base) return false;
   try {
-    const response = await fetch(`${base}/api/health`, { cache: "no-store" });
-    return response.ok;
+    const response = await request(`${base}/api/health`, { cache: "no-store" });
+    if (!response.ok) return false;
+    const health = await response.json();
+    return health.status === "healthy" && health.model_loaded === true;
   } catch {
     return false;
   }
@@ -262,7 +268,7 @@ export async function checkApiHealth(): Promise<boolean> {
 
 export async function fetchForecast(): Promise<ForecastResponse | null> {
   if (!base) return null;
-  const response = await fetch(`${base}/api/forecast`, { cache: "no-store" });
+  const response = await request(`${base}/api/forecast`, { cache: "no-store" });
   if (!response.ok) throw new Error(`Forecast API returned ${response.status}`);
   return response.json();
 }
@@ -306,14 +312,14 @@ export async function predictRainfallScenarios(
 
 export async function fetchHistoricalSamples(): Promise<HistoricalSampleSummary[]> {
   if (!base) return [];
-  const response = await fetch(`${base}/api/v1/historical-samples`, { cache: "no-store" });
+  const response = await request(`${base}/api/v1/historical-samples`, { cache: "no-store" });
   if (!response.ok) throw new Error(`Historical samples API returned ${response.status}`);
   return response.json();
 }
 
 export async function fetchHistoricalSample(sampleId: string): Promise<HistoricalSampleDetail | null> {
   if (!base) return null;
-  const response = await fetch(`${base}/api/v1/historical-samples/${encodeURIComponent(sampleId)}`, {
+  const response = await request(`${base}/api/v1/historical-samples/${encodeURIComponent(sampleId)}`, {
     cache: "no-store",
   });
   if (!response.ok) throw new Error(`Historical sample '${sampleId}' returned ${response.status}`);
@@ -322,14 +328,14 @@ export async function fetchHistoricalSample(sampleId: string): Promise<Historica
 
 export async function fetchRollingEpisodes(): Promise<RollingEpisodeSummary[]> {
   if (!base) return [];
-  const response = await fetch(`${base}/api/v1/rolling-episodes`, { cache: "no-store" });
+  const response = await request(`${base}/api/v1/rolling-episodes`, { cache: "no-store" });
   if (!response.ok) throw new Error(`Rolling episodes API returned ${response.status}`);
   return response.json();
 }
 
 export async function fetchRollingEpisode(episodeId: string): Promise<RollingEpisodeDetail | null> {
   if (!base) return null;
-  const response = await fetch(`${base}/api/v1/rolling-episodes/${encodeURIComponent(episodeId)}`, {
+  const response = await request(`${base}/api/v1/rolling-episodes/${encodeURIComponent(episodeId)}`, {
     cache: "no-store",
   });
   if (!response.ok) throw new Error(`Rolling episode '${episodeId}' returned ${response.status}`);
@@ -352,7 +358,7 @@ export async function stepRollingInference(
 
 export async function fetchPhysicalConfigs(): Promise<PhysicalConfigsResponse | null> {
   if (!base) return null;
-  const response = await fetch(`${base}/api/v1/physical-configs`, { cache: "no-store" });
+  const response = await request(`${base}/api/v1/physical-configs`, { cache: "no-store" });
   if (!response.ok) throw new Error(`Physical configs API returned ${response.status}`);
   return response.json();
 }
@@ -361,9 +367,47 @@ export async function validatePhysicalConfig(configId: string): Promise<Validate
   return postJson<ValidateConfigResponse>("/api/v1/physical-configs/validate", { config_id: configId });
 }
 
-export async function fetchResearchBenchmarks(): Promise<Record<string, any> | null> {
+export interface DecisionMetrics {
+  tp: number;
+  tn: number;
+  precision: number;
+  recall: number;
+  fp_false_alerts: number;
+  fn_missed_events?: number;
+  fn_missed_irrigation?: number;
+  f1_score: number;
+  onset_crossing_recall: number;
+}
+
+type Scores = { mae: number; rmse: number; r2: number };
+export interface ResearchBenchmarks {
+  phase1_model_comparison: {
+    dataset: { test_windows: number };
+    models: Record<string, {
+      display_name: string;
+      param_count?: number;
+      test_metrics: Scores;
+      decision_metrics: DecisionMetrics & { fn_missed_irrigation: number };
+      regime_metrics: Record<string, Scores>;
+    }>;
+  };
+  phase2_multi_horizon: {
+    dataset: { test_windows: number };
+    horizons: { label: string }[];
+    models: Record<string, { display_name: string; horizons: Record<string, Scores> }>;
+  };
+  phase3_forecast_window: {
+    test_windows: number;
+    true_window_crossings: number;
+    approaches: Record<string, {
+      window_decision_metrics: DecisionMetrics & { fn_missed_events: number };
+    }>;
+  };
+}
+
+export async function fetchResearchBenchmarks(): Promise<ResearchBenchmarks | null> {
   if (!base) return null;
-  const response = await fetch(`${base}/api/v1/research-benchmarks`, { cache: "no-store" });
+  const response = await request(`${base}/api/v1/research-benchmarks`, { cache: "no-store" });
   if (!response.ok) throw new Error(`Research benchmarks API returned ${response.status}`);
   return response.json();
 }

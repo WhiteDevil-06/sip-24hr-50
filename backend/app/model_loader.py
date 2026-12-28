@@ -4,7 +4,7 @@ Model loader: loads SoilMoistureLSTM weights + scalers once at startup.
 """
 
 import json
-import pickle
+import logging
 import sys
 from pathlib import Path
 from typing import Optional
@@ -40,13 +40,24 @@ def load_artifacts() -> None:
         with open(models_dir / "model_metadata.json") as f:
             _model_meta = json.load(f)
 
+        from app.schemas import FEATURE_COLS
+        from src.preprocessing import load_scalers
+
+        if (_scaler_meta["feature_cols"] != FEATURE_COLS
+                or _model_meta["input_features"] != FEATURE_COLS
+                or _scaler_meta["window_size"] != 96 or _scaler_meta["horizon"] != 96):
+            raise ValueError("Handoff does not match the approved model contract")
+        feature_scaler, target_scaler = load_scalers(models_dir)
+        if feature_scaler.n_features_in_ != 5 or target_scaler.n_features_in_ != 1:
+            raise ValueError("Invalid scaler dimensions")
+
         # --- best model weights (multivariate champion: 5 features) ---
         # The best_model.pt was saved as a full state_dict for the
         # multivariate champion (input_size=5, hidden=64, layers=2, dropout=0.2)
         checkpoint = torch.load(
             models_dir / "best_model.pt",
             map_location="cpu",
-            weights_only=False,
+            weights_only=True,
         )
 
         # Detect if checkpoint is a raw state_dict or wrapped dict
@@ -69,8 +80,10 @@ def load_artifacts() -> None:
         m.load_state_dict(state_dict)
         m.eval()
         _model = m
+        _load_error = None
 
     except Exception as exc:  # pragma: no cover
+        logging.getLogger(__name__).exception("Primary model unavailable")
         _load_error = str(exc)
         _model = None
 

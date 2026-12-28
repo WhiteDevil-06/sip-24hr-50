@@ -14,8 +14,12 @@ import type { HistoricalSampleDetail } from "../../lib/api";
 import { HORIZON_DISPLAY_LABEL, type HorizonChoice, type ModelChoice } from "../types";
 import { modelLabel } from "./DashboardControlBar";
 
+function timeLabel(hour: number) {
+  return hour === 0 ? "Now" : (hour > 0 ? "+" : "") + hour + "h";
+}
+
 interface Props {
-  chartData: Record<string, any>[];
+  chartData: Record<string, number | null>[];
   yDomain: [number, number];
   executedModel: ModelChoice;
   selectedHorizon: HorizonChoice;
@@ -87,7 +91,9 @@ export default function ForecastChartCard({
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={chartData} margin={{ top: 10, right: 18, left: 0, bottom: 4 }}>
             <CartesianGrid stroke="#e2e8f0" strokeDasharray="3 4" vertical={false} />
-            <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: "#64748b", fontSize: 11 }} />
+            <XAxis type="number" dataKey="hour" domain={[-24, selectedHorizon === "48h" ? 48 : 24]}
+              ticks={selectedHorizon === "48h" ? [-24, -12, 0, 12, 24, 36, 48] : [-24, -12, 0, 12, 24]}
+              tickFormatter={timeLabel} axisLine={false} tickLine={false} tick={{ fill: "#64748b", fontSize: 11 }} />
             <YAxis
               domain={yDomain}
               width={46}
@@ -101,9 +107,9 @@ export default function ForecastChartCard({
                 if (!active || !payload?.length) return null;
                 return (
                   <div className="chart-tooltip">
-                    <div className="chart-tooltip-title">{label}</div>
-                    {payload.map((p: any) => (
-                      <div key={p.dataKey} className="chart-tooltip-row">
+                    <div className="chart-tooltip-title">{timeLabel(Number(label))}</div>
+                    {payload.map((p) => (
+                      <div key={String(p.dataKey)} className="chart-tooltip-row">
                         <i className="legend-swatch" style={{ background: p.color, width: "7px", height: "7px" }} />
                         <span>{p.name}:</span>
                         <b>{Number(p.value).toFixed(2)}% VWC</b>
@@ -121,7 +127,7 @@ export default function ForecastChartCard({
             />
             {selectedHorizon !== "48h" && (
               <ReferenceLine
-                x={`+${selectedHorizon}`}
+                x={parseInt(selectedHorizon, 10)}
                 stroke="#24817a"
                 strokeDasharray="3 3"
                 label={{ value: `+${selectedHorizon}`, position: "top", fill: "#1b635e", fontSize: 10 }}
@@ -129,10 +135,10 @@ export default function ForecastChartCard({
             )}
             {selectedHorizon === "48h" && (
               <ReferenceLine
-                x="+24h"
+                x={48}
                 stroke="#94a3b8"
                 strokeDasharray="2 3"
-                label={{ value: "24h | +48h jump", position: "top", fill: "#64748b", fontSize: 10 }}
+                label={{ value: "+48h", position: "top", fill: "#64748b", fontSize: 10 }}
               />
             )}
             <Line
@@ -202,7 +208,7 @@ export default function ForecastChartCard({
             </span>
             <span style={{ display: "flex", gap: "16px", flexWrap: "wrap" }}>
               <span>Actual: <b>{activeHistoricalDetail.actual_future_sm_50cm.toFixed(2)}%</b></span>
-              <span>Predicted: <b>{predictedSM.toFixed(2)}%</b></span>
+              <span>24h endpoint: <b>{predictedSM.toFixed(2)}%</b></span>
               <span>|Error|: <b>{Math.abs(activeHistoricalDetail.actual_future_sm_50cm - predictedSM).toFixed(2)} pp</b></span>
             </span>
           </div>

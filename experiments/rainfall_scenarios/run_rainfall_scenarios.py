@@ -1,12 +1,11 @@
 """
 Phase 4: Scenario-Based Future Rainfall Forecasting Experiment.
 Trains SoilMoistureRainConditionedGRU and evaluates:
-  1. Ablation on 52,014 test windows (known future rain vs zero-rain assumption during rain events)
+  1. Ablation on complete test windows (known future rain vs zero-rain assumption during rain events)
   2. Conditional Scenarios (0mm No Rain, 5mm Light Rain, 25mm Heavy Rain) on real historical sample.
 """
 
 import json
-import pickle
 import sys
 import time
 from pathlib import Path
@@ -21,6 +20,7 @@ import torch.nn as nn
 from torch.utils.data import DataLoader, TensorDataset
 from torch.optim.lr_scheduler import ReduceLROnPlateau
 
+from src.preprocessing import load_scalers
 from src.metrics import compute_metrics
 from experiments.forecast_window.models import analyze_trajectory_window
 from experiments.rainfall_scenarios.models import (
@@ -49,10 +49,7 @@ def main():
     X_val, R_val, Y_val = data["X_val"], data["R_val"], data["Y_val"]
     X_test, R_test, Y_test = data["X_test"], data["R_test"], data["Y_test"]
 
-    with open("models/target_scaler.pkl", "rb") as f:
-        target_scaler = pickle.load(f)
-    with open("models/feature_scaler.pkl", "rb") as f:
-        feature_scaler = pickle.load(f)
+    feature_scaler, target_scaler = load_scalers()
 
     train_ds = TensorDataset(
         torch.tensor(X_train, dtype=torch.float32),
@@ -131,7 +128,7 @@ def main():
     pred_no_rain = infer_batch(X_test, np.zeros_like(R_test))
 
     overall_m = compute_metrics(Y_test_raw[:, -1], pred_with_rain[:, -1])
-    rain_mask = R_test.sum(axis=1) > 0.05  # > 2 mm future rain
+    rain_mask = data["rain_test_mm"] > 2.0  # Compare before scaling or clipping
     rain_m_with = compute_metrics(Y_test_raw[rain_mask, -1], pred_with_rain[rain_mask, -1])
     rain_m_zero = compute_metrics(Y_test_raw[rain_mask, -1], pred_no_rain[rain_mask, -1])
 

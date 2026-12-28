@@ -16,9 +16,9 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 import json
-import pickle
 import numpy as np
 import torch
+from src.preprocessing import load_scalers
 from src.model import SoilMoistureLSTM
 
 
@@ -59,10 +59,7 @@ def main():
 
     # 3. Load Model and Scalers
     print("\n[Check 3/4] Loading model weights and scaler...")
-    with open(model_dir / "feature_scaler.pkl", "rb") as f:
-        feature_scaler = pickle.load(f)
-    with open(model_dir / "target_scaler.pkl", "rb") as f:
-        target_scaler = pickle.load(f)
+    feature_scaler, target_scaler = load_scalers(model_dir)
 
     model = SoilMoistureLSTM(
         input_size=len(meta["input_features"]),

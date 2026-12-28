@@ -6,7 +6,6 @@ on identical chronological splits (2016-2022 train, 2023 val, 2024-2025 test = 5
 
 import csv
 import json
-import pickle
 import sys
 import time
 from pathlib import Path
@@ -19,6 +18,7 @@ import numpy as np
 import torch
 import xgboost as xgb
 
+from src.preprocessing import load_scalers
 from src.baseline import NaivePersistenceBaseline
 from src.metrics import compute_metrics
 from src.model import SoilMoistureLSTM
@@ -66,8 +66,7 @@ def main():
     X_test = np.load(processed_dir / "X_test.npy")
     y_test = np.load(processed_dir / "y_test.npy")
 
-    with open(model_dir / "target_scaler.pkl", "rb") as f:
-        target_scaler = pickle.load(f)
+    _, target_scaler = load_scalers(model_dir)
     with open(model_dir / "scaler_metadata.json", "r", encoding="utf-8") as f:
         scaler_meta = json.load(f)
 
@@ -78,7 +77,11 @@ def main():
     precip_offset = scaler_meta["features_min_offset"][4]
     rain_24h_raw = ((X_test[:, :, 4] - precip_offset) / precip_scale).sum(axis=1)
 
+    reference = SoilMoistureLSTM(input_size=1)
+    reference.load_state_dict(torch.load(model_dir / "lstm_univariate.pt", map_location="cpu", weights_only=True))
+    uni_metrics, _ = evaluate_lstm_model(reference, X_test[:, :, :1], y_test, target_scaler=target_scaler)
     results = {
+        "univariate_reference": {"test_metrics": uni_metrics},
         "dataset": {
             "train_windows_total": int(len(X_train)),
             "train_windows_strided": int(len(X_train[::4])),

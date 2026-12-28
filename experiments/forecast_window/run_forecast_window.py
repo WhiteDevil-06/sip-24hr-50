@@ -5,7 +5,6 @@ Compares Task A (Fixed-Time t+24h Scalar) vs. Task B (24h Trajectory Window Cros
 
 import csv
 import json
-import pickle
 import sys
 import time
 from pathlib import Path
@@ -18,6 +17,7 @@ if str(PROJECT_ROOT) not in sys.path:
 import numpy as np
 import torch
 
+from src.preprocessing import load_scalers
 from src.metrics import compute_metrics
 from src.model import SoilMoistureLSTM
 from src.train import evaluate_lstm_model, train_lstm_model
@@ -103,8 +103,7 @@ def main():
     Y_test_end_raw = data["Y_test_end_raw"]
     Y_test_cross_hr = data["Y_test_cross_hr"]
 
-    with open("models/target_scaler.pkl", "rb") as f:
-        target_scaler = pickle.load(f)
+    _, target_scaler = load_scalers()
 
     current_sm_raw = target_scaler.inverse_transform(X_test[:, -1, 0].reshape(-1, 1)).flatten()
     Y_test_hourly_raw = target_scaler.inverse_transform(Y_test.reshape(-1, 1)).reshape(Y_test.shape)

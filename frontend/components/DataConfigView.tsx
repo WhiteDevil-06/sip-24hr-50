@@ -16,7 +16,6 @@ import type {
   PredictPayload,
   ValidateConfigResponse,
 } from "../lib/api";
-import { DEFAULT_HISTORICAL_SUMMARIES } from "./types";
 
 interface Props {
   busy: boolean;
@@ -48,9 +47,9 @@ export default function DataConfigView({
   const [tablePage, setTablePage] = useState(1);
   const PAGE_SIZE = 25;
 
-  const isCompatible = configValidation ? configValidation.compatible : true;
+  const isCompatible = configValidation?.compatible === true;
   const samples =
-    historicalSamples.length > 0 ? historicalSamples : DEFAULT_HISTORICAL_SUMMARIES;
+    historicalSamples;
 
   const allRows = useMemo(() => {
     if (!currentInput) return [];

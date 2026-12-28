@@ -14,7 +14,6 @@ import type {
   ValidateConfigResponse,
 } from "../lib/api";
 import {
-  DEFAULT_HISTORICAL_SUMMARIES,
   HORIZON_DISPLAY_LABEL,
   HORIZON_OPTIONS,
   type DashboardSubView,
@@ -44,7 +43,6 @@ interface Props {
   selectedHorizon: HorizonChoice;
   onChangeSelectedHorizon: (h: HorizonChoice) => void;
   hasResults: boolean;
-  hasPendingChanges: boolean;
   onRunPrediction: () => void;
   executedModel: ModelChoice;
   currentInput: PredictPayload | null;
@@ -72,7 +70,6 @@ export default function DashboardView(props: Props) {
     selectedHorizon,
     onChangeSelectedHorizon,
     hasResults,
-    hasPendingChanges,
     onRunPrediction,
     executedModel,
     currentInput,
@@ -83,7 +80,7 @@ export default function DashboardView(props: Props) {
   } = props;
 
   const samplesList =
-    historicalSamples.length > 0 ? historicalSamples : DEFAULT_HISTORICAL_SUMMARIES;
+    historicalSamples;
   const executedSupportsTrajectory =
     executedModel === "lstm" || executedModel === "gru";
 
@@ -149,7 +146,7 @@ export default function DashboardView(props: Props) {
 
   const chartData = useMemo(() => {
     if (!hasResults || !currentInput) return [];
-    const points: Record<string, any>[] = [];
+    const points: Record<string, number | null>[] = [];
     const sm50Arr = currentInput.features.SM_50cm;
     const lastSM50 = sm50Arr.at(-1) ?? 20.0;
     const actualTarget =
@@ -157,10 +154,10 @@ export default function DashboardView(props: Props) {
         ? activeHistoricalDetail.actual_future_sm_50cm
         : null;
 
-    for (let i = 0; i < 96; i += 4) {
-      const hoursAgo = Math.round(((96 - i) * 15) / 60);
+    const end = Date.parse(currentInput.timestamps[95]);
+    for (let i = 0; i < 95; i++) {
       points.push({
-        label: `-${hoursAgo}h`,
+        hour: (Date.parse(currentInput.timestamps[i]) - end) / 3600000,
         observed50: sm50Arr[i],
         trajectoryPred: null,
         scalarEndpoint: null,
@@ -170,7 +167,7 @@ export default function DashboardView(props: Props) {
     }
 
     points.push({
-      label: "Now",
+      hour: 0,
       observed50: lastSM50,
       trajectoryPred: matchedTrajectory ? lastSM50 : null,
       scalarEndpoint: null,
@@ -184,11 +181,11 @@ export default function DashboardView(props: Props) {
         const isSelectedDot = selectedHorizon === hLbl;
         const mhVal = horizonValueMap.get(hLbl)?.sm ?? null;
         points.push({
-          label: `+${pt.hour_offset}h`,
+          hour: pt.hour_offset,
           observed50: null,
           trajectoryPred: pt.predicted_sm_50cm,
           scalarEndpoint: isSelectedDot && mhVal !== null ? mhVal : null,
-          persistence: Number(lastSM50.toFixed(2)),
+          persistence: lastSM50,
           actualGroundTruth: pt.hour_offset === 24 ? actualTarget : null,
         });
       }
@@ -196,11 +193,11 @@ export default function DashboardView(props: Props) {
         const v48 = horizonValueMap.get("48h")?.sm ?? null;
         if (v48 !== null) {
           points.push({
-            label: "+48h",
+            hour: 48,
             observed50: null,
             trajectoryPred: null,
             scalarEndpoint: v48,
-            persistence: Number(lastSM50.toFixed(2)),
+            persistence: lastSM50,
             actualGroundTruth: null,
           });
         }
@@ -211,11 +208,11 @@ export default function DashboardView(props: Props) {
         const mhVal =
           executedModel === "xgboost" ? horizonValueMap.get(hLbl)?.sm ?? null : null;
         points.push({
-          label: `+${h}h`,
+          hour: h,
           observed50: null,
           trajectoryPred: null,
           scalarEndpoint: mhVal,
-          persistence: Number(lastSM50.toFixed(2)),
+          persistence: lastSM50,
           actualGroundTruth: h === 24 ? actualTarget : null,
         });
       }
@@ -223,11 +220,11 @@ export default function DashboardView(props: Props) {
         const v48 = horizonValueMap.get("48h")?.sm ?? null;
         if (v48 !== null) {
           points.push({
-            label: "+48h",
+            hour: 48,
             observed50: null,
             trajectoryPred: null,
             scalarEndpoint: executedModel === "persistence" ? null : v48,
-            persistence: Number(lastSM50.toFixed(2)),
+            persistence: lastSM50,
             actualGroundTruth: null,
           });
         }
@@ -362,11 +359,8 @@ export default function DashboardView(props: Props) {
         onChangeHistoricalId={onChangeHistoricalId}
         selectedModel={selectedModel}
         onChangeSelectedModel={onChangeSelectedModel}
-        hasResults={hasResults}
-        hasPendingChanges={hasPendingChanges}
         onRunPrediction={onRunPrediction}
         onBackToEntry={() => onChangeSubView("entry")}
-        currentInput={currentInput}
       />
 
       {apiError && (
@@ -407,11 +401,7 @@ export default function DashboardView(props: Props) {
                 Select any forecast horizon below to inspect predicted soil moisture, irrigation decision status, forecast trajectory, and rainfall scenario analysis.
               </p>
             </div>
-            {hasPendingChanges && (
-              <span className="status-pill warn">
-                <i className="dot" /> Inputs modified — click RUN PREDICTION to update
-              </span>
-            )}
+            <b>{activeHistoricalDetail?.id}</b>
           </div>
 
           {/* A. Selected Forecast Horizon */}
@@ -454,7 +444,8 @@ export default function DashboardView(props: Props) {
                   {predictedSM !== null ? `${predictedSM.toFixed(2)}% VWC` : "—"}
                 </div>
                 <div className="summary-kpi-sub">
-                  Benchmark model: {modelLabel(executedModel)}
+                  {modelLabel(executedModel)} · {executedModel === "persistence" ? "Current observation" :
+                    selectedHorizon === "24h" ? "24h scalar model" : "Horizon model"}
                 </div>
               </div>
 

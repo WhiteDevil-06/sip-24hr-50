@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowLeft, RefreshCw } from "lucide-react";
-import type { HistoricalSampleSummary, PredictPayload } from "../../lib/api";
+import type { HistoricalSampleSummary } from "../../lib/api";
 import type { ModelChoice } from "../types";
 
 interface Props {
@@ -12,11 +12,8 @@ interface Props {
   onChangeHistoricalId: (id: string) => void;
   selectedModel: ModelChoice;
   onChangeSelectedModel: (m: ModelChoice) => void;
-  hasResults: boolean;
-  hasPendingChanges: boolean;
   onRunPrediction: () => void;
   onBackToEntry: () => void;
-  currentInput: PredictPayload | null;
 }
 
 const MODEL_OPTIONS: { id: ModelChoice; label: string }[] = [
@@ -41,21 +38,12 @@ export default function DashboardControlBar({
   onChangeHistoricalId,
   selectedModel,
   onChangeSelectedModel,
-  hasResults,
-  hasPendingChanges,
   onRunPrediction,
   onBackToEntry,
-  currentInput,
 }: Props) {
   const selectedSample = samplesList.find((s) => s.id === selectedHistoricalId);
-  const inputStart =
-    currentInput?.timestamps[0]?.replace("T", " ").slice(0, 16) ??
-    selectedSample?.input_start?.slice(0, 16) ??
-    "—";
-  const inputEnd =
-    currentInput?.timestamps.at(-1)?.replace("T", " ").slice(0, 16) ??
-    selectedSample?.input_end?.slice(0, 16) ??
-    "—";
+  const inputStart = selectedSample?.input_start.slice(0, 16) ?? "—";
+  const inputEnd = selectedSample?.input_end.slice(0, 16) ?? "—";
 
   return (
     <section className="card control-bar" aria-label="Simulation input selection">
@@ -128,11 +116,7 @@ export default function DashboardControlBar({
             disabled={busy || !isCompatible}
           >
             <RefreshCw size={14} className={busy ? "spin" : ""} />
-            {busy
-              ? "Running..."
-              : hasResults && hasPendingChanges
-              ? "RUN PREDICTION •"
-              : "RUN PREDICTION"}
+            {busy ? "Running..." : "RUN PREDICTION"}
           </button>
         </div>
       </div>
@@ -143,7 +127,7 @@ export default function DashboardControlBar({
             Episode: <b>{selectedSample.id}</b>
           </span>
           <span>
-            24h Input Window: <b>{inputStart} → {inputEnd}</b>
+            24h Input Window (IST): <b>{inputStart} → {inputEnd}</b>
           </span>
           <span>
             Observed SM_50cm: <b>{selectedSample.current_sm_50cm.toFixed(1)}% VWC</b>

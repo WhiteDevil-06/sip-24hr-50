@@ -1,0 +1,46 @@
+{
+  "windows": {
+    "train": 127777,
+    "validation": 30741,
+    "test": 51573
+  },
+  "metrics": {
+    "persistence": {
+      "mae": 0.6962,
+      "rmse": 1.4245,
+      "r2": 0.8305
+    },
+    "lstm_univariate": {
+      "mae": 0.6662,
+      "rmse": 1.2812,
+      "r2": 0.8629
+    },
+    "best_model": {
+      "mae": 0.7288,
+      "rmse": 1.2833,
+      "r2": 0.8625
+    },
+    "gru": {
+      "mae": 0.7172,
+      "rmse": 1.3528,
+      "r2": 0.8472
+    },
+    "xgboost": {
+      "mae": 0.85,
+      "rmse": 1.5006,
+      "r2": 0.812
+    },
+    "oracle": {
+      "mae": 0.9781,
+      "rmse": 1.7213,
+      "r2": 0.6547
+    },
+    "zero": {
+      "mae": 1.503,
+      "rmse": 2.3093,
+      "r2": 0.3786
+    }
+  },
+  "rain_windows": 51285,
+  "rain_over_2mm": 11832
+}

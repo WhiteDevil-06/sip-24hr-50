@@ -1,4 +1,9 @@
-uvicorn
-fastapi
-pydantic>=2
-numpy
+# CPU serving, including the shared research model modules
+fastapi==0.169.1
+uvicorn==0.58.0
+pydantic==2.14.4
+numpy==2.5.5
+torch==2.16.0
+xgboost==3.5.0
+pandas==3.1.2
+scikit-learn==1.10.0

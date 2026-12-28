@@ -1,7 +1,7 @@
 """
-Phase 7 — Lazy Loader for Verified Experimental Models & Research Benchmarks.
+Phase 7 — Startup Loader for Verified Experimental Models & Research Benchmarks.
 
-Loads Phase 1-4 artifacts on demand without mutating or retraining the reference
+Loads Phase 1-4 artifacts at startup without mutating or retraining the reference
 Phase 5 deployment model (models/best_model.pt):
   - Phase 1: Multivariate GRU (gru_best.pt), Multivariate XGBoost (xgb_best.json)
   - Phase 2: Multi-Output GRU (gru_multi_horizon.pt), Multi-Output LSTM (lstm_multi_horizon.pt)
@@ -10,6 +10,7 @@ Phase 5 deployment model (models/best_model.pt):
 """
 
 import json
+import logging
 import sys
 from pathlib import Path
 from typing import Any, Dict, Optional
@@ -145,3 +146,25 @@ def load_research_benchmarks() -> Dict[str, Any]:
         "phase3_forecast_window": read_json("forecast_window/results.json"),
         "phase4_rainfall_scenarios": read_json("rainfall_scenarios/results.json"),
     }
+
+def preload_research() -> dict[str, bool]:
+    """Prepare each independent capability once, isolating unavailable artifacts."""
+    _cache.clear()
+    loaders = {
+        "compare": lambda: (get_phase1_gru(), get_phase1_xgb()),
+        "multi_gru": lambda: get_multi_horizon_model("gru"),
+        "multi_lstm": lambda: get_multi_horizon_model("lstm"),
+        "multi_xgboost": get_multi_horizon_xgb_models,
+        "trajectory_gru": lambda: get_trajectory_model("gru"),
+        "trajectory_lstm": lambda: get_trajectory_model("lstm"),
+        "rain": get_rain_conditioned_gru,
+    }
+    ready = {}
+    for name, load in loaders.items():
+        try:
+            load()
+            ready[name] = True
+        except Exception:
+            logging.getLogger(__name__).exception("Could not load %s", name)
+            ready[name] = False
+    return ready

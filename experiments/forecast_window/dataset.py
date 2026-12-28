@@ -9,14 +9,17 @@ For each contiguous 96-step input window (t-95..t) and 96-step future window (t+
   - Y_first_cross_hour: [N] first future hour (0.25..24.0) where SM_50cm < 18.0%, or -1.0 if never crossed
 """
 
-import pickle
 from pathlib import Path
 from typing import Dict, Tuple
 import numpy as np
 import pandas as pd
 
 from src.preprocessing import (
-    COMMON_FEATURES,
+    dataset_cache_dir,
+    load_scalers,
+    observed_windows,
+    scaled_histories,
+    scaled_labels,
     FORECAST_HORIZON,
     TARGET_VARIABLE,
     WINDOW_SIZE,
@@ -34,73 +37,19 @@ def build_trajectory_windows(
     target_scaler,
     window_size: int = WINDOW_SIZE,
     horizon: int = FORECAST_HORIZON,
-    max_gap_minutes: float = 30.0,
     threshold_vwc: float = IRRIGATION_THRESHOLD_VWC,
 ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    df_clean = df.sort_values("timestamp").reset_index(drop=True)
-    features_df = df_clean[COMMON_FEATURES].copy().ffill().bfill()
-    scaled_features = feature_scaler.transform(features_df).astype(np.float32)
-
-    target_raw = df_clean[TARGET_VARIABLE].copy().ffill().bfill().values.astype(np.float32)
-    scaled_targets = target_scaler.transform(target_raw.reshape(-1, 1)).flatten().astype(np.float32)
-
-    timestamps = df_clean["timestamp"].values
-    deltas = np.diff(timestamps) / np.timedelta64(1, "m")
-    gap_indices = np.where(deltas > max_gap_minutes)[0]
-
-    segment_starts = [0] + (gap_indices + 1).tolist()
-    segment_ends = gap_indices.tolist() + [len(df_clean) - 1]
-
-    expected_delta = np.timedelta64(24, "h")
-    total_span = window_size + horizon - 1
-    hourly_idx_arr = np.array(HOURLY_OFFSETS, dtype=np.int64)
-
-    X_list = []
-    Y_hourly_list = []
-    Y_min_list = []
-    Y_end_list = []
-    Y_cross_hr_list = []
-
-    for seg_start, seg_end in zip(segment_starts, segment_ends):
-        if (seg_end - seg_start + 1) < window_size + horizon:
-            continue
-
-        for i in range(seg_start, seg_end - total_span + 1):
-            t_end_idx = i + window_size - 1
-            t_target_idx = t_end_idx + horizon
-
-            if (timestamps[t_target_idx] - timestamps[t_end_idx]) != expected_delta:
-                continue
-
-            X_list.append(scaled_features[i : i + window_size])
-            Y_hourly_list.append(scaled_targets[t_end_idx + hourly_idx_arr])
-
-            future_15m = target_raw[t_end_idx + 1 : t_target_idx + 1]
-            Y_min_list.append(float(future_15m.min()))
-            Y_end_list.append(float(future_15m[-1]))
-
-            below_idx = np.where(future_15m < threshold_vwc)[0]
-            if len(below_idx) > 0:
-                Y_cross_hr_list.append(float((below_idx[0] + 1) * 0.25))
-            else:
-                Y_cross_hr_list.append(-1.0)
-
-    if not X_list:
-        return (
-            np.empty((0, window_size, len(COMMON_FEATURES)), dtype=np.float32),
-            np.empty((0, len(HOURLY_OFFSETS)), dtype=np.float32),
-            np.empty((0,), dtype=np.float32),
-            np.empty((0,), dtype=np.float32),
-            np.empty((0,), dtype=np.float32),
-        )
-
-    return (
-        np.array(X_list, dtype=np.float32),
-        np.array(Y_hourly_list, dtype=np.float32),
-        np.array(Y_min_list, dtype=np.float32),
-        np.array(Y_end_list, dtype=np.float32),
-        np.array(Y_cross_hr_list, dtype=np.float32),
-    )
+    """Keep quarter-hour ground truth separate from the sampled hourly predictions."""
+    if horizon != FORECAST_HORIZON:
+        raise ValueError("Trajectory requires a 24-hour horizon")
+    rows, starts = observed_windows(df, window_size, list(range(1, horizon + 1)))
+    x = scaled_histories(rows, starts, window_size, feature_scaler)
+    indices = starts[:, None] + window_size + np.arange(horizon)
+    future = rows[TARGET_VARIABLE].to_numpy()[indices].astype(np.float32)
+    labels = scaled_labels(future[:, 3::4], target_scaler)
+    below = future < threshold_vwc
+    first = np.where(below.any(axis=1), (below.argmax(axis=1) + 1) / 4, -1)
+    return x, labels, future.min(axis=1), future[:, -1], first.astype(np.float32)
 
 
 def load_or_build_trajectory_splits(
@@ -108,6 +57,7 @@ def load_or_build_trajectory_splits(
     raw_dir: Path = Path("data/raw"),
     model_dir: Path = Path("models"),
 ) -> Dict[str, np.ndarray]:
+    cache_dir = dataset_cache_dir(cache_dir, raw_dir, model_dir, __file__)
     cache_dir.mkdir(parents=True, exist_ok=True)
     names = [
         "X_train", "Y_train",
@@ -117,10 +67,7 @@ def load_or_build_trajectory_splits(
     if all((cache_dir / f"{n}.npy").exists() for n in names):
         return {n: np.load(cache_dir / f"{n}.npy") for n in names}
 
-    with open(model_dir / "feature_scaler.pkl", "rb") as f:
-        feature_scaler = pickle.load(f)
-    with open(model_dir / "target_scaler.pkl", "rb") as f:
-        target_scaler = pickle.load(f)
+    feature_scaler, target_scaler = load_scalers(model_dir)
 
     full_df = load_raw_dataset(raw_dir=raw_dir)
     train_df, val_df, test_df = split_chronological(full_df)

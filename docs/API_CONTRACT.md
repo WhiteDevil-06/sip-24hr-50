@@ -187,3 +187,9 @@ Both backend (`backend/app/main.py`) and frontend (`frontend/app/page.tsx`) adhe
 > [!NOTE]
 > **Site-Specific Calibration Scope:** The `10.0%`, `18.0%`, and `35.0%` VWC decision boundaries are configured reference thresholds for the 50 cm root-zone profile in this study. Agronomic wilting point, refill point, and field capacity vary substantially across soil textures, bulk densities, and crop rooting depths, and are not claimed to be universally calibrated for all crops or soils.
 
+
+## Validation and deployment notes · December 2026
+
+POST prediction routes reject malformed JSON, missing or extra channels, non-numeric or non-finite readings, invalid lengths, moisture outside 0–100% VWC and negative rainfall with HTTP 400. Custom rain totals are 0–320 mm so the heaviest hour stays within the trained input representation. Use exact 15-minute spacing and consistent timezone awareness (422 on sequence errors). Archived timestamps are IST. Unknown profiles block inference with 422. Send a named profile or complete cadence, window and sensor evidence to the configuration validator.
+
+GET /api/v1/readiness exposes startup status by model. Missing capabilities return 503. GET /api/forecast replays a historical episode identified by X-SoilCast-Source. SOILCAST_ORIGINS is a comma-separated browser allowlist, defaulting to localhost and 127.0.0.1 on port 3000. The frozen metrics and comparison tables retain the original evaluation population.

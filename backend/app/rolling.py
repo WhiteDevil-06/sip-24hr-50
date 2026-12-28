@@ -44,8 +44,10 @@ def advance_rolling_window(
     # Validate continuity between last existing timestamp and first new timestamp
     prev_last_dt = datetime.fromisoformat(current_timestamps[-1].replace("Z", "+00:00"))
     first_new_dt = datetime.fromisoformat(new_timestamps[0].replace("Z", "+00:00"))
+    if (prev_last_dt.tzinfo is None) != (first_new_dt.tzinfo is None):
+        raise ValueError("Use consistent timestamp offsets for rolling observations")
     gap_sec = (first_new_dt - prev_last_dt).total_seconds()
-    if abs(gap_sec - 900.0) > 1.0:
+    if gap_sec != 900.0:
         raise ValueError(
             f"New observations must continue immediately at +15 min after current window end "
             f"(gap was {gap_sec:.0f}s)."

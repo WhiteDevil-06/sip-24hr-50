@@ -1,8 +1,8 @@
 # Project State & Phase Tracker
 
-- **Last Updated:** 2026-10-26
-- **Active Phase:** Phase 9 (Final Validation & Demonstration)
-- **Active Phase Status:** VALIDATED — AWAITING HUMAN APPROVAL
+- **Last Updated:** 2026-12-28
+- **Active Phase:** Phase 6 per AGENTS.md. Existing later-phase code is present.
+- **Active Phase Status:** Gate records conflict. Project Lead confirmation pending. No approval inferred from test results.
 - **Active Role:** `project-lead`
 - **Project Lead:** You (Me)
 - **Website Developer:** Ram Charan
@@ -10,7 +10,7 @@
 
 ---
 
-## 1. Phase Progress Table
+## 1. Historical phase records pending reconciliation
 
 | Phase | Description | Owner | Status | Gate Approval Date |
 | :--- | :--- | :--- | :--- | :--- |
@@ -29,24 +29,6 @@
 
 ---
 
-## 2. Verified Environment & Tooling Facts
+## 2. Current verification
 
-All items below have been empirically checked and verified directly on the host machine:
-- **Workspace Directory:** `c:\Users\raksh\ANN` (Verified)
-- **Git Version Control:** Git repository initialized and connected to `https://github.com/WhiteDevil-06/sip-24hr-50.git` on `main` branch.
-- **Node.js & npm:** Verified executable at `C:\nvm4w\nodejs\node.exe` and `C:\nvm4w\nodejs\npm.cmd`.
-- **Python Runtime:** Python 3.13.3 verified at `%LOCALAPPDATA%\Programs\Python\Python313\python.exe`.
-- **Subagent Realities:** No native autonomous code-review subagent tools are registered in this environment. All 11 specialist reviews are configured and executed as explicit procedural checklists.
-- **Raw Dataset Presence:** All 10 yearly dataset files (2016–2025), `swap_log.csv`, `events_metadata.csv`, and `README_dataset.md` successfully downloaded into `data/raw/` (Verified).
-- **Virtual Environment:** Python 3.13 isolated `.venv` initialized (Verified).
-
----
-
-## 3. Active Blockers & Immediate Tasks
-- **Current State:** Project Lead Scope (Phases 1 through 5) is 100% complete, verified with unit tests and empirical benchmarks. Model Handoff Bundle verified and ready in `models/`.
-- **Immediate Task on Resume:** Rahul (Backend Developer) implements FastAPI service in `backend/` using `models/best_model.pt` and `models/scaler_metadata.json` according to frozen `docs/API_CONTRACT.md`.
-
----
-
-## 4. Next Phase Gate
-- **Phase 6 Gate:** Rahul presents numerical parity verification report (FastAPI `/api/v1/predict` matches PyTorch raw inference $< 10^{-5}$) before frontend integration.
+See [validation](../docs/VALIDATION.md). This remediation did not change phase approvals or train new models. Project Lead confirmation is required before advancing.

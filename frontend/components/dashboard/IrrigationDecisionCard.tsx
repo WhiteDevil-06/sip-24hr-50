@@ -84,10 +84,10 @@ export default function IrrigationDecisionCard({
       if (wa.threshold_crossed) {
         return `Across the 24-hour forecast-window trajectory, soil moisture reaches a minimum of ${wa.min_predicted_sm.toFixed(2)}% VWC${
           wa.estimated_crossing_hour ? ` (crossing below the 18% MAD trigger near +${wa.estimated_crossing_hour}h)` : ""
-        }, with a +24h endpoint of ${predictedSM !== null ? predictedSM.toFixed(2) : wa.end_predicted_sm.toFixed(2)}% VWC. ${activeAdvisory?.explanation ?? ""}`;
+        }, with a +24h trajectory endpoint of ${wa.end_predicted_sm.toFixed(2)}% VWC. ${activeAdvisory?.explanation ?? ""}`;
       }
-      return `The 24-hour forecast-window trajectory remains above the 18% MAD trigger (minimum ${wa.min_predicted_sm.toFixed(2)}% VWC; +24h endpoint ${
-        predictedSM !== null ? predictedSM.toFixed(2) : wa.end_predicted_sm.toFixed(2)
+      return `The 24-hour forecast-window trajectory remains above the 18% MAD trigger (minimum ${wa.min_predicted_sm.toFixed(2)}% VWC, +24h trajectory endpoint ${
+        wa.end_predicted_sm.toFixed(2)
       }% VWC). No irrigation needed.`;
     }
     if (activeAdvisory?.explanation) return activeAdvisory.explanation;

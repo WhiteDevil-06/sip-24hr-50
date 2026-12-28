@@ -14,12 +14,12 @@ graph TD
         ProcessedData --> Baseline["Persistence (Naïve) Baseline<br/>y_hat(t+96) = y(t)"]
         ProcessedData --> LSTM["LSTM Neural Network<br/>(Sequential Architecture)"]
         LSTM --> Eval["Comparative Evaluation<br/>(MAE, RMSE, R²)"]
-        Eval --> HandoffBundle["Approved Model Artifact (.keras)<br/>+ Scaler (.pkl) + Handoff Spec"]
+        Eval --> HandoffBundle["Approved Model Artifact (.pt)<br/>+ Scaler (JSON) + Handoff Spec"]
     end
 
     subgraph Serving Layer - Rahul
         HandoffBundle --> FastAPI["FastAPI Serving Application<br/>(Load Model Once at Startup)"]
-        FastAPI --> Endpoints["/health<br/>/predict (Pydantic Validated)"]
+        FastAPI --> Endpoints["/health<br/>/api/v1/predict (Pydantic validated)"]
     end
 
     subgraph Presentation Layer - Ram Charan

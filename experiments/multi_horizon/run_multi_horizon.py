@@ -6,7 +6,6 @@ across 7 horizons: 1h, 4h, 8h, 12h, 15h, 24h, 48h.
 
 import csv
 import json
-import pickle
 import sys
 import time
 from pathlib import Path
@@ -20,6 +19,7 @@ import numpy as np
 import torch
 import xgboost as xgb
 
+from src.preprocessing import load_scalers
 from src.metrics import compute_metrics
 from src.train import train_lstm_model
 from experiments.model_comparison.features import build_xgboost_features
@@ -75,8 +75,7 @@ def main():
     print(f"  Val:   {X_val.shape} -> {Y_val.shape}")
     print(f"  Test:  {X_test.shape} -> {Y_test.shape}")
 
-    with open("models/target_scaler.pkl", "rb") as f:
-        target_scaler = pickle.load(f)
+    _, target_scaler = load_scalers()
 
     Y_test_raw = target_scaler.inverse_transform(Y_test.reshape(-1, 1)).reshape(Y_test.shape)
     Y_val_raw = target_scaler.inverse_transform(Y_val.reshape(-1, 1)).reshape(Y_val.shape)
