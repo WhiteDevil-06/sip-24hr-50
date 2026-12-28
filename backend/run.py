@@ -25,17 +25,16 @@ try:
     import torch
     import fastapi
     import uvicorn
+    from app.main import app
 except ImportError as err:
     print("\n" + "=" * 65)
     print("❌ MISSING DEPENDENCIES ERROR:")
     print(f"   {err}")
     print("\n   To fix this, install the required packages:")
-    print("   pip install fastapi uvicorn pydantic numpy")
-    print("   pip install torch --index-url https://download.pytorch.org/whl/cpu")
+    print(f'   uv pip install -r "{BACKEND_DIR / "requirements.txt"}"')
     print("=" * 65 + "\n")
     sys.exit(1)
 
-from app.main import app
 
 def main():
     parser = argparse.ArgumentParser(description="SoilCast Backend API Server")
@@ -55,7 +54,7 @@ def main():
     print("Loading PyTorch model and scalers at startup...\n")
 
     uvicorn.run(
-        app,
+        "app.main:app" if args.reload else app,
         host=args.host,
         port=args.port,
         reload=args.reload,

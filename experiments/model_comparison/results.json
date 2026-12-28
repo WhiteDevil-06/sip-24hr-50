@@ -14,6 +14,10 @@
     "window_size": 96,
     "horizon_steps": 96
   },
+  "univariate_reference": {
+    "source": "docs/EXPERIMENTS.md EXP-001",
+    "test_metrics": {"mae": 0.6639, "rmse": 1.2772, "r2": 0.8628}
+  },
   "models": {
     "persistence": {
       "display_name": "Naive Persistence",

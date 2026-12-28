@@ -28,7 +28,7 @@ SECRET_PATTERNS = [
     re.compile(r"AIza[0-9A-Za-z_-]{35}"),  # Google API keys
 ]
 
-SKIP_DIRS = {".git", ".venv", "__pycache__", "node_modules", ".next"}
+SKIP_DIRS = {".git", ".venv", "tmp", "__pycache__", "node_modules", ".next"}
 
 
 def _text_files():
@@ -125,7 +125,7 @@ class TestModelArtifact:
         checkpoint = torch.load(
             ROOT / "models" / "best_model.pt",
             map_location="cpu",
-            weights_only=False,
+            weights_only=True,
         )
         state_dict = checkpoint.get("model_state_dict", checkpoint)
         n_features = len(scaler["feature_cols"])

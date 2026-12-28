@@ -2,7 +2,7 @@
 
 ## 1. Project Overview & Research Objective
 This project develops an LSTM-based time-series model that predicts soil moisture at 50 cm depth (`SM_50cm`) 24 hours into the future (corresponding to 96 time steps at a 15-minute sampling interval).
-The planned dataset is the **IISc Berambadi** soil/environmental dataset ([Zenodo record 22109968](https://zenodo.org/records/22109968)).
+The dataset is the **IISc Berambadi** soil/environmental dataset ([Zenodo record 22109968](https://zenodo.org/records/22109968)).
 
 The research direction investigates whether selected or reduced environmental input configurations can achieve useful, actionable forecasting performance compared against a Persistence (Naïve) baseline.
 
@@ -22,14 +22,14 @@ The final software application will deliver:
 | Role | Owner | Primary Responsibilities | Assigned Phases |
 | :--- | :--- | :--- | :--- |
 | **Role A: Project Lead & AI Developer** | You (Me) | Understands ML theory, implements data preprocessing, Persistence baseline, builds & trains PyTorch LSTM, evaluates metrics, creates model handoff package, comprehensive educational study report. | **Phases 0, 1, 2, 3, 4, 5 (COMPLETED)** |
-| **Role B: Website Developer** | Ram Charan | Next.js (App Router), TypeScript, Tailwind CSS, Recharts dashboard, metrics display, responsive UI states. (Code ready in external repo, to be imported & tested). | **Phase 7 (COMPLETED)** |
-| **Role C: Backend & Integration Developer** | Rahul | Python FastAPI serving service, loads saved model artifact, applies exact approved preprocessing, enforces request validation, ensures inference parity, E2E integration, and final demonstration. | **Phases 6, 8, 9 (COMPLETED)** |
+| **Role B: Website Developer** | Ram Charan | Next.js (App Router), TypeScript, Tailwind CSS, Recharts dashboard, metrics display, responsive UI states.  | **Phase 7 (implementation present)** |
+| **Role C: Backend & Integration Developer** | Rahul | Python FastAPI serving service, loads saved model artifact, applies exact approved preprocessing, enforces request validation, ensures inference parity, E2E integration, and final demonstration. | **Phases 6, 8, 9 (approval pending)** |
 
 ---
 
 ## 3. Technology Stack
 
-- **AI & Preprocessing (Project Lead):** Python 3.13, PyTorch 2.14, NumPy, Pandas, scikit-learn, Pytest.
+- **AI & Preprocessing (Project Lead):** Python 3.13, PyTorch 2.16, NumPy, Pandas, scikit-learn, Pytest.
 - **Backend Serving (Rahul):** Python 3.13, FastAPI, Pydantic, Uvicorn, Pytest.
 - **Frontend Dashboard (Ram Charan):** Next.js (App Router), React, TypeScript (strict), Tailwind CSS, Recharts.
 - **Engineering Quality:** Git, isolated virtual environment, strict phase gates, ADR documentation, typed API contracts.
@@ -41,7 +41,7 @@ The final software application will deliver:
 When team members clone this repository, they must select their active role without overwriting other members' git tracking.
 
 ### Step 1: Check Current Role
-The default role in [.agent/ACTIVE_ROLE](file:///c:/Users/raksh/ANN/.agent/ACTIVE_ROLE) is `project-lead`.
+The default role in [.agent/ACTIVE_ROLE](.agent/ACTIVE_ROLE) is `project-lead`.
 
 ### Step 2: Set Local Role (Recommended for Team Members)
 Create a `.agent/ACTIVE_ROLE.local` file (this file is ignored by Git in `.gitignore`):
@@ -73,12 +73,12 @@ The project advances through 10 strictly gated phases. Advancing to the next pha
 - **Phase 3:** Persistence Baseline *(APPROVED COMPLETE)*
 - **Phase 4:** LSTM Learning and Implementation *(APPROVED COMPLETE)*
 - **Phase 5:** Experiments and Model Evaluation *(APPROVED COMPLETE)*
-- **Phase 6:** Backend and Model Serving *(APPROVED COMPLETE)*
-- **Phase 7:** Website Development *(APPROVED COMPLETE)*
-- **Phase 8:** Integration *(APPROVED COMPLETE)*
-- **Phase 9:** Final Validation and Demonstration *(APPROVED COMPLETE)*
+- **Phase 6:** Backend and Model Serving *(implementation present, confirm gate with Project Lead)*
+- **Phase 7:** Website Development *(implementation present, confirm gate with Project Lead)*
+- **Phase 8:** Integration *(implementation present, confirm gate with Project Lead)*
+- **Phase 9:** Final Validation and Demonstration *(implementation present, confirm gate with Project Lead)*
 
-See [.agent/PHASES.md](file:///c:/Users/raksh/ANN/.agent/PHASES.md) and [.agent/PROJECT_STATE.md](file:///c:/Users/raksh/ANN/.agent/PROJECT_STATE.md) for full status.
+See [.agent/PHASES.md](.agent/PHASES.md) and [.agent/PROJECT_STATE.md](.agent/PROJECT_STATE.md) for full status.
 
 ---
 
@@ -118,30 +118,23 @@ See [.agent/PHASES.md](file:///c:/Users/raksh/ANN/.agent/PHASES.md) and [.agent/
 
 ## 7. Running the Application
 
-### 1. Launch Backend (FastAPI Model Service)
-```bash
-python backend/run.py
-# Backend runs on http://localhost:8000
-# OpenAPI Docs: http://localhost:8000/docs
-# Health check: http://localhost:8000/health
-```
+Use Python 3.13, uv and Node 22. From the repository root in PowerShell, run the following commands. Use a second terminal for the dashboard.
 
-### 2. Launch Frontend (Next.js Dashboard)
-```bash
+~~~powershell
+uv venv --python 3.13
+uv pip install -r requirements.txt
+.\.venv\Scripts\python.exe backend/run.py
+~~~
+
+~~~powershell
 cd frontend
+npm ci
 npm run dev
-# Dashboard opens on http://localhost:3000
-```
+~~~
 
-### 3. Run Automated Verification Suite
-```bash
-python -m pytest tests/ -v
-# Runs all 63 unit, ML integrity, API, multi-phase research, and E2E workflow tests
-```
+Open http://localhost:3000 and check http://127.0.0.1:8000/health. For serving alone use backend/requirements.txt. For a repeatable Windows installation use requirements-win-py313.lock. Optional offline plots use requirements-plots.txt in a separate environment. See [current validation](docs/VALIDATION.md) for the plotting advisory and all test commands.
 
----
-
-## 8. Verified Model Benchmark Results
+## 8. Original benchmark results\n\nThese archived scores use the original rainfall filling policy. The [complete-observation evaluation](docs/observed_metrics.json) scores the same saved weights on 51,573 test windows with observed histories.
 
 Evaluated on the held-out unseen chronological test set (Jan 1, 2024 – Jun 30, 2025; 52,014 samples) predicting `SM_50cm` 24 hours into the future (96 steps @ 15-min sampling interval):
 
@@ -151,7 +144,7 @@ Evaluated on the held-out unseen chronological test set (Jan 1, 2024 – Jun 30,
 | **Univariate LSTM (SM_50cm only)** | 0.6639 | 1.2772 | 0.8628 | Candidate |
 | **Multivariate LSTM (5 Features)** | **0.7271** | **1.2798** | **0.8623** | **Champion Model (Deployed)** |
 
-*All metrics are verified on identical chronological test timestamps without lookahead data leakage.*
+The five-feature model was selected for sensor context. The univariate model has the lowest aggregate MAE and RMSE in this table.
 
 ---
 
@@ -169,15 +162,9 @@ The FastAPI backend exposes typed REST endpoints documented interactively at `ht
 | `GET` | `/api/forecast` | Dashboard-ready payload for Next.js frontend |
 | `GET` | `/api/health` | Health alias for dashboard connectivity indicator |
 
-### 10. Operational Modes in Web Dashboard
+### 10. Dashboard modes
 
-The web dashboard provides two primary operational modes:
-1. **Mode A: Custom Simulation**:
-   - Allows users to simulate distinct agricultural weather scenarios (Summer Drought, Monsoon Infiltration, Post-Irrigation Drying) or interactively adjust moisture, temperature, and rainfall sliders to test edge cases.
-2. **Mode B: Historical Dataset Replay**:
-   - Replays 5 real test episodes extracted directly from the IISc Berambadi watershed test set (2024).
-   - Features zero-lookahead inference: only past 96 steps are sent to the LSTM model.
-   - Retrospective Ground-Truth Comparison: Automatically calculates and displays the error between the LSTM's 24-hour advance forecast ($\hat{y}$) and the actual moisture recorded in the field 24 hours later ($y$).
+Simulation runs five real historical episodes. The 24-hour summary and retrospective error use scalar forecasts. The irrigation analysis uses a separate hourly trajectory for LSTM and GRU. Other horizons use horizon-specific predictions. Live Data shows hardware readiness only. Custom inputs and rolling updates are available through the [API](docs/API_CONTRACT.md).
 
 ### Numerical Parity Guarantee
 Backend API predictions match direct PyTorch offline model inference within float precision:

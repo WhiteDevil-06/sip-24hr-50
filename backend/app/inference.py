@@ -41,7 +41,10 @@ def inverse_scale_target(scaled_value: float, scaler_meta: dict) -> float:
     t_scale = scaler_meta["target_scale"]
     t_min_off = scaler_meta["target_min_offset"]
     # X_original = (X_scaled - min_offset) / scale
-    return float((scaled_value - t_min_off) / t_scale)
+    result = float((scaled_value - t_min_off) / t_scale)
+    if not math.isfinite(result):
+        raise FloatingPointError("Non-finite model output")
+    return result
 
 
 def build_irrigation_advisory(

@@ -3,10 +3,11 @@ Phase 6 — Pydantic schemas for /api/v1/predict request and response.
 All validation matches the frozen API_CONTRACT.md specification exactly.
 """
 
-from datetime import datetime, timezone
-from typing import List
+from datetime import datetime, timedelta
+from typing import Annotated, List
 
-from pydantic import BaseModel, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic_core import PydanticCustomError
 
 FEATURE_COLS = ["SM_50cm", "SM_5cm", "Temp_50cm", "Temp_5cm", "Precipitation"]
 WINDOW_SIZE = 96
@@ -17,60 +18,62 @@ STEP_MINUTES = 15
 # Request
 # ---------------------------------------------------------------------------
 
+Reading = Annotated[float, Field(strict=True, allow_inf_nan=False)]
+
+
+def validate_features(values: dict[str, list[float]], size: int) -> None:
+    """Check physical units and exact channels before conversion to float32."""
+    if set(values) != set(FEATURE_COLS):
+        raise ValueError(f"Expected exactly these channels: {FEATURE_COLS}")
+    for key, column in values.items():
+        if len(column) != size:
+            raise ValueError(f"{key} must contain {size} values")
+        for value in column:
+            if key.startswith("SM_") and not 0 <= value <= 100:
+                raise ValueError(f"{key} must be between 0 and 100 percent VWC")
+            if key == "Precipitation" and value < 0:
+                raise ValueError("Rainfall cannot be negative")
+            if key.startswith("Temp_") and value < -273.15:
+                raise ValueError("Temperature below absolute zero")
+            if abs(value) > 3.4e38:
+                raise ValueError("Reading exceeds the model numeric range")
+
+
 class PredictRequest(BaseModel):
+    """Require exactly 96 complete observations at quarter-hour intervals."""
+    model_config = ConfigDict(extra="forbid")
     config_id: str | None = None
-    timestamps: List[str]
-    features: dict[str, List[float]]
+    timestamps: List[str] = Field(min_length=WINDOW_SIZE, max_length=WINDOW_SIZE)
+    features: dict[str, List[Reading]]
 
     @field_validator("timestamps")
     @classmethod
-    def validate_timestamps(cls, v: List[str]) -> List[str]:
-        if len(v) != WINDOW_SIZE:
-            raise ValueError(
-                f"timestamps must have exactly {WINDOW_SIZE} entries, got {len(v)}"
-            )
-        # Parse and check monotonic 15-min spacing
-        parsed: List[datetime] = []
-        for ts in v:
-            try:
-                parsed.append(datetime.fromisoformat(ts.replace("Z", "+00:00")))
-            except ValueError:
-                raise ValueError(f"Invalid ISO-8601 timestamp: {ts!r}")
-        for i in range(1, len(parsed)):
-            diff = (parsed[i] - parsed[i - 1]).total_seconds()
-            if abs(diff - STEP_MINUTES * 60) > 1:  # 1-second tolerance
-                raise ValueError(
-                    f"Timestamps must be monotonically increasing by {STEP_MINUTES} minutes. "
-                    f"Gap between index {i-1} and {i} is {diff:.0f} seconds."
-                )
-        return v
+    def validate_timestamps(cls, values: List[str]) -> List[str]:
+        try:
+            parsed = [datetime.fromisoformat(ts) for ts in values]
+            if any(len(ts) < 16 for ts in values):
+                raise ValueError("Missing time of day")
+            if any(b - a != timedelta(minutes=STEP_MINUTES)
+                   for a, b in zip(parsed, parsed[1:])):
+                raise ValueError("Incorrect cadence")
+            # All supported horizons, including the 48-hour endpoint, must fit.
+            _ = parsed[-1] + timedelta(hours=48)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise PydanticCustomError(
+                "timestamp_sequence",
+                "Use consistently zoned ISO timestamps exactly 15 minutes apart",
+            ) from exc
+        return values
 
     @field_validator("features")
     @classmethod
-    def validate_features(cls, v: dict) -> dict:
-        missing = [c for c in FEATURE_COLS if c not in v]
-        if missing:
-            raise ValueError(f"Missing feature arrays: {missing}")
-        for col in FEATURE_COLS:
-            arr = v[col]
-            if len(arr) != WINDOW_SIZE:
-                raise ValueError(
-                    f"Feature '{col}' must have {WINDOW_SIZE} values, got {len(arr)}"
-                )
-            import math
-            for idx, val in enumerate(arr):
-                if not math.isfinite(val):
-                    raise ValueError(
-                        f"Feature '{col}' contains non-finite value at index {idx}: {val}"
-                    )
-        return v
+    def check_features(cls, values: dict) -> dict:
+        validate_features(values, WINDOW_SIZE)
+        return values
 
-
-# ---------------------------------------------------------------------------
-# Response sub-models
-# ---------------------------------------------------------------------------
 
 class IrrigationAdvisory(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     recommendation: str
     action_required: bool
     urgency: str
@@ -189,6 +192,7 @@ class RollingEpisodeDetail(RollingEpisodeSummary):
 
 
 class RollingStepRecord(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     step_index: int
     input_window_end: str
     forecast_timestamp: str
@@ -203,8 +207,14 @@ class RollingStepRecord(BaseModel):
 class RollingStepRequest(BaseModel):
     current_window: PredictRequest
     new_timestamps: List[str]
-    new_features: dict[str, List[float]]
-    previous_history: List[RollingStepRecord] = []
+    new_features: dict[str, List[Reading]]
+    previous_history: List[RollingStepRecord] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def validate_incoming(self):
+        """Reject malformed incoming observations before merging the window."""
+        validate_features(self.new_features, len(self.new_timestamps))
+        return self
 
 
 class RollingStepResponse(BaseModel):
@@ -220,6 +230,7 @@ class RollingStepResponse(BaseModel):
 # ---------------------------------------------------------------------------
 
 class SensorSpec(BaseModel):
+    model_config = ConfigDict(strict=True)
     feature: str
     role: str = ""
     depth_cm: int
@@ -243,6 +254,7 @@ class PhysicalConfigsResponse(BaseModel):
 
 
 class ValidateConfigRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
     config_id: str | None = None
     sampling_interval_minutes: int | None = None
     window_steps: int | None = None
@@ -329,7 +341,8 @@ class TrajectoryResponse(BaseModel):
 
 
 class RainfallScenarioRequest(PredictRequest):
-    custom_rain_mm: float | None = None
+    # The peak bucket holds 25% of the total. Training clips at 80 mm/hour.
+    custom_rain_mm: Annotated[Reading, Field(ge=0, le=320)] | None = None
 
 
 class RainfallScenarioOutput(BaseModel):

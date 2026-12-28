@@ -106,13 +106,13 @@ class TestPredict:
     def test_predict_wrong_length(self):
         body = {"timestamps": _make_timestamps(BASE_TIME, n=50), "features": _make_features(n=50)}
         r = client.post("/api/v1/predict", json=body)
-        assert r.status_code == 422  # Pydantic validation error
+        assert r.status_code == 400  # Frozen contract for payload errors
 
     def test_predict_missing_feature(self):
         body = dict(GOOD_BODY)
         body["features"] = {k: v for k, v in GOOD_BODY["features"].items() if k != "SM_5cm"}
         r = client.post("/api/v1/predict", json=body)
-        assert r.status_code == 422
+        assert r.status_code == 400
 
     def test_predict_nan_in_features(self):
         # JSON standard does not allow NaN, so the server should reject it.
@@ -123,7 +123,7 @@ class TestPredict:
         feats["SM_50cm"][10] = None  # null in JSON → Python None, fails float validation
         body = {"timestamps": _make_timestamps(BASE_TIME), "features": feats}
         r = client.post("/api/v1/predict", json=body)
-        assert r.status_code == 422
+        assert r.status_code == 400
 
     def test_predict_non_monotonic_timestamps(self):
         tss = _make_timestamps(BASE_TIME)

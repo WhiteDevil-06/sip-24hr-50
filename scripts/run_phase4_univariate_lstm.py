@@ -14,15 +14,17 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-import pickle
 import numpy as np
 import torch
 
+from src.preprocessing import load_scalers
 from src.model import SoilMoistureLSTM
 from src.train import train_lstm_model, evaluate_lstm_model
 
 
 def main():
+    torch.manual_seed(42)
+    np.random.seed(42)
     print("=" * 80)
     print("PHASE 4: UNIVARIATE LSTM TRAINING & BENCHMARK EVALUATION (EXP-001)")
     print("=" * 80)
@@ -49,8 +51,7 @@ def main():
     print(f"  Univariate Test shape:  {X_test_uni.shape}, y: {y_test.shape}")
 
     # Load target scaler for real-world metric evaluation (% VWC)
-    with open(model_dir / "target_scaler.pkl", "rb") as f:
-        target_scaler = pickle.load(f)
+    _, target_scaler = load_scalers(model_dir)
 
     # 2. Instantiate Model
     print("\n[Step 2/5] Initializing SoilMoistureLSTM architecture...")

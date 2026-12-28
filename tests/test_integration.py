@@ -86,13 +86,13 @@ class TestForecastContractShape:
 class TestErrorHandling:
     """Graceful degradation checks."""
 
-    def test_bad_json_returns_422(self):
+    def test_bad_json_returns_400(self):
         r = client.post(
             "/api/v1/predict",
             content=b"not-json",
             headers={"Content-Type": "application/json"},
         )
-        assert r.status_code == 422
+        assert r.status_code == 400
 
     def test_unknown_route_404(self):
         r = client.get("/nonexistent")

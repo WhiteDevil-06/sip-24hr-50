@@ -7,6 +7,7 @@ import {
   Droplets,
   LayoutDashboard,
   Menu,
+  type LucideIcon,
   PanelLeftClose,
   PanelLeftOpen,
 } from "lucide-react";
@@ -21,6 +22,7 @@ import {
   predictRainfallScenarios,
   predictTrajectory,
   validatePhysicalConfig,
+  type ResearchBenchmarks,
   type CompareModelsResponse,
   type HistoricalSampleDetail,
   type HistoricalSampleSummary,
@@ -35,14 +37,13 @@ import DashboardView from "../components/DashboardView";
 import ModelComparisonView from "../components/ModelComparisonView";
 import DataConfigView from "../components/DataConfigView";
 import {
-  DEFAULT_HISTORICAL_SUMMARIES,
   type DashboardSubView,
   type HorizonChoice,
   type ModelChoice,
   type NavPage,
 } from "../components/types";
 
-const NAV_ITEMS: { label: NavPage; icon: any }[] = [
+const NAV_ITEMS: { label: NavPage; icon: LucideIcon }[] = [
   { label: "Dashboard", icon: LayoutDashboard },
   { label: "Model Comparison", icon: BarChart3 },
   { label: "Data & Configuration", icon: Database },
@@ -52,7 +53,10 @@ export default function Home() {
   const [page, setPage] = useState<NavPage>("Dashboard");
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [apiConnected, setApiConnected] = useState(true);
+  const [apiConnected, setApiConnected] = useState(false);
+  const [reload, setReload] = useState(0);
+  const [startupError, setStartupError] = useState<string | null>(null);
+  const [initializing, setInitializing] = useState(true);
   const [apiError, setApiError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -65,152 +69,86 @@ export default function Home() {
   const [configValidation, setConfigValidation] = useState<ValidateConfigResponse | null>(null);
 
   // Historical IISc Berambadi Samples
-  const [historicalSamples, setHistoricalSamples] = useState<HistoricalSampleSummary[]>(
-    DEFAULT_HISTORICAL_SUMMARIES
-  );
-  const [selectedHistoricalId, setSelectedHistoricalId] = useState("HIST-001-DROUGHT");
-  const [executedHistoricalId, setExecutedHistoricalId] = useState("HIST-001-DROUGHT");
-  const [activeHistoricalDetail, setActiveHistoricalDetail] =
-    useState<HistoricalSampleDetail | null>(null);
-
-  // Simulation Selection & Horizon Pill State
+  const [historicalSamples, setHistoricalSamples] = useState<HistoricalSampleSummary[]>([]);
+  const [selectedHistoricalId, setSelectedHistoricalId] = useState("");
   const [selectedModel, setSelectedModel] = useState<ModelChoice>("lstm");
   const [selectedHorizon, setSelectedHorizon] = useState<HorizonChoice>("24h");
-  const [executedModel, setExecutedModel] = useState<ModelChoice>("lstm");
-  const [hasResults, setHasResults] = useState(false);
-  const [hasPendingChanges, setHasPendingChanges] = useState(false);
+  const [benchmarks, setBenchmarks] = useState<ResearchBenchmarks | null>(null);
+  const [preview, setPreview] = useState<HistoricalSampleDetail | null>(null);
+  const [result, setResult] = useState<{
+    episode: HistoricalSampleDetail;
+    input: PredictPayload;
+    model: ModelChoice;
+    comparison: CompareModelsResponse;
+    horizons: MultiHorizonResponse | null;
+    trajectory: TrajectoryResponse | null;
+    rain: RainfallScenariosResponse;
+  } | null>(null);
 
-  // Inference Outputs
-  const [currentInput, setCurrentInput] = useState<PredictPayload | null>(null);
-  const [modelComparison, setModelComparison] = useState<CompareModelsResponse | null>(null);
-  const [multiHorizon, setMultiHorizon] = useState<MultiHorizonResponse | null>(null);
-  const [trajectory, setTrajectory] = useState<TrajectoryResponse | null>(null);
-  const [rainfallScenarios, setRainfallScenarios] =
-    useState<RainfallScenariosResponse | null>(null);
-  const [benchmarks, setBenchmarks] = useState<Record<string, any> | null>(null);
+  const request = useRef(0);
+  const isCompatible = configValidation?.compatible === true &&
+    configValidation.config_id === selectedConfigId && !initializing && !startupError;
+  const activeHistoricalDetail = result?.episode ?? preview;
+  const executedModel = result?.model ?? selectedModel;
+  const currentInput = result?.input ?? preview;
 
-  const reqSeqRef = useRef(0);
-  const isCompatible = configValidation ? configValidation.compatible : true;
-
-  async function executeInferenceForPayload(
-    payload: PredictPayload,
-    modelToRun: ModelChoice,
-    cfgOverride?: string
-  ) {
-    const reqId = ++reqSeqRef.current;
-    const activeCfg = cfgOverride ?? selectedConfigId;
-    const cleanPayload: PredictPayload = {
-      config_id: activeCfg,
-      timestamps: payload.timestamps,
-      features: payload.features,
-    };
-    setCurrentInput(cleanPayload);
-
-    if (configValidation && !configValidation.compatible && !cfgOverride) {
-      return null;
-    }
-
-    const multiHorizonArch =
-      modelToRun === "lstm" || modelToRun === "gru" || modelToRun === "xgboost"
-        ? modelToRun
-        : null;
-    const trajectoryArch =
-      modelToRun === "lstm" || modelToRun === "gru" ? modelToRun : null;
-
-    setBusy(true);
+  function clearRun() {
+    request.current++;
+    setResult(null);
     setApiError(null);
+    setBusy(false);
+  }
+
+  async function runSimulationPrediction(opts?: { histId?: string; model?: ModelChoice }) {
+    clearRun();
+    const id = request.current;
+    const histId = opts?.histId ?? selectedHistoricalId;
+    const model = opts?.model ?? selectedModel;
+    if (!isCompatible || !histId) {
+      setApiError("Choose a compatible sensor profile and an available episode.");
+      return;
+    }
+    setBusy(true);
     try {
-      const [cmpRes, mhRes, trajRes, rainRes] = await Promise.all([
-        compareModels(cleanPayload),
-        multiHorizonArch
-          ? predictMultiHorizon(cleanPayload, multiHorizonArch)
-          : Promise.resolve(null),
-        trajectoryArch
-          ? predictTrajectory(cleanPayload, trajectoryArch)
-          : Promise.resolve(null),
-        predictRainfallScenarios(cleanPayload),
+      const episode = await fetchHistoricalSample(histId);
+      if (request.current !== id) return;
+      if (!episode || episode.id !== histId) throw new Error("Episode unavailable.");
+      const input = {
+        config_id: selectedConfigId,
+        timestamps: episode.timestamps,
+        features: episode.features,
+      };
+      const [comparison, horizons, trajectory, rain] = await Promise.all([
+        compareModels(input),
+        model === "persistence" ? null : predictMultiHorizon(input, model),
+        model === "lstm" || model === "gru" ? predictTrajectory(input, model) : null,
+        predictRainfallScenarios(input),
       ]);
-
-      if (reqId !== reqSeqRef.current) return null;
-
-      setModelComparison(cmpRes);
-      setMultiHorizon(mhRes);
-      setTrajectory(trajRes);
-      setRainfallScenarios(rainRes);
-      setExecutedModel(modelToRun);
-      setHasResults(true);
-      setHasPendingChanges(false);
+      if (request.current !== id) return;
+      if (!comparison || !rain || (model !== "persistence" && !horizons) ||
+          ((model === "lstm" || model === "gru") && !trajectory) ||
+          [comparison, horizons, trajectory, rain].some(
+            (r) => r && r.input_window_end !== input.timestamps.at(-1)
+          )) {
+        throw new Error("Incomplete or mismatched forecast. Run the prediction again.");
+      }
+      setResult({ episode, input, model, comparison, horizons, trajectory, rain });
       setApiConnected(true);
-      setApiError(null);
-      return { cmpRes, mhRes, trajRes, rainRes };
     } catch (err) {
-      if (reqId === reqSeqRef.current) {
+      if (request.current === id) {
         setApiConnected(false);
-        setApiError(
-          err instanceof Error
-            ? err.message
-            : "Unable to reach the SoilCast prediction backend."
-        );
+        setApiError(err instanceof Error ? err.message : "Prediction unavailable.");
       }
-      return null;
     } finally {
-      if (reqId === reqSeqRef.current) {
-        setBusy(false);
-      }
+      if (request.current === id) setBusy(false);
     }
   }
 
-  async function runSimulationPrediction(opts?: {
-    histId?: string;
-    model?: ModelChoice;
-  }) {
-    const hId = opts?.histId ?? selectedHistoricalId;
-    const mdl = opts?.model ?? selectedModel;
-
-    setBusy(true);
-    setApiError(null);
-    try {
-      const detail = await fetchHistoricalSample(hId);
-      if (!detail) {
-        setBusy(false);
-        return;
-      }
-      setActiveHistoricalDetail(detail);
-      setExecutedHistoricalId(hId);
-      await executeInferenceForPayload(
-        {
-          config_id: selectedConfigId,
-          timestamps: detail.timestamps,
-          features: detail.features,
-        },
-        mdl
-      );
-    } catch (err) {
-      setApiConnected(false);
-      setApiError(
-        err instanceof Error
-          ? err.message
-          : "Unable to load historical episode from backend."
-      );
-      setBusy(false);
-    }
-  }
-
-  async function handleSelectConfig(cfgId: string) {
+  function handleSelectConfig(cfgId: string) {
+    clearRun();
+    setConfigValidation(null);
     setSelectedConfigId(cfgId);
-    try {
-      const valRes = await validatePhysicalConfig(cfgId);
-      setConfigValidation(valRes);
-      if (valRes.compatible && hasResults && currentInput) {
-        await executeInferenceForPayload(
-          { ...currentInput, config_id: cfgId },
-          executedModel,
-          cfgId
-        );
-      }
-    } catch {
-      setApiConnected(false);
-    }
+    setReload((value) => value + 1);
   }
 
   function handleUseModelFromComparison(model: ModelChoice) {
@@ -228,30 +166,43 @@ export default function Home() {
   }
 
   useEffect(() => {
-    void checkApiHealth().then(setApiConnected);
-    void fetchPhysicalConfigs().then((cfg) => {
-      if (cfg) setPhysicalConfigs(cfg);
-    });
-    void validatePhysicalConfig("iisc-berambadi-5feat-15min").then(setConfigValidation);
-    void fetchHistoricalSamples().then((s) => {
-      if (s?.length) setHistoricalSamples(s);
-    });
-    void fetchResearchBenchmarks().then(setBenchmarks);
-    // Load default 96-step historical window for Data & Configuration preview without auto-opening simulation results
-    void fetchHistoricalSample("HIST-001-DROUGHT")
-      .then((detail) => {
-        if (!detail) return;
-        setActiveHistoricalDetail(detail);
-        setCurrentInput({
-          config_id: "iisc-berambadi-5feat-15min",
-          timestamps: detail.timestamps,
-          features: detail.features,
-        });
-      })
-      .catch(() => {
-        // Handled by health status pill
-      });
-  }, []);
+    let stale = false;
+    setInitializing(true);
+    setStartupError(null);
+    setApiConnected(false);
+    setConfigValidation(null);
+    setBenchmarks(null);
+    setHistoricalSamples([]);
+    setPreview(null);
+    async function initialize() {
+      try {
+        const [healthy, cfg, validation, samples, records] = await Promise.all([
+          checkApiHealth(), fetchPhysicalConfigs(), validatePhysicalConfig(selectedConfigId),
+          fetchHistoricalSamples(), fetchResearchBenchmarks(),
+        ]);
+        if (stale) return;
+        if (!healthy) throw new Error("The forecast service is offline or a model is unavailable.");
+        if (!cfg || !records) throw new Error("Configuration or benchmark data unavailable.");
+        if (!samples.length) throw new Error("No historical episodes are available.");
+        const first = await fetchHistoricalSample(samples[0].id);
+        if (stale) return;
+        if (!first) throw new Error("Observation preview unavailable.");
+        setPreview(first);
+        setSelectedHistoricalId((prev) => samples.some((s) => s.id === prev) ? prev : first.id);
+        setHistoricalSamples(samples);
+        setPhysicalConfigs(cfg);
+        setConfigValidation(validation);
+        setBenchmarks(records);
+        setApiConnected(true);
+      } catch (err) {
+        if (!stale) setStartupError(err instanceof Error ? err.message : "Unable to load dashboard.");
+      } finally {
+        if (!stale) setInitializing(false);
+      }
+    }
+    void initialize();
+    return () => { stale = true; };
+  }, [selectedConfigId, reload]);
 
   const topbarTitle =
     page === "Dashboard" && dashboardSubView === "simulation"
@@ -350,7 +301,7 @@ export default function Home() {
           </div>
 
           <div className="topbar-right">
-            {!isCompatible && (
+            {configValidation && !configValidation.compatible && (
               <button
                 type="button"
                 className="status-pill warn"
@@ -377,13 +328,20 @@ export default function Home() {
             </button>
             <span className={`status-pill ${apiConnected ? "" : "error"}`}>
               <i className="dot" />
-              {apiConnected ? "Backend API: Connected" : "Backend API: Disconnected"}
+              {initializing ? "Checking API…" : apiConnected ? "Backend API: Connected" : "Backend API: Unavailable"}
             </span>
           </div>
         </header>
 
         <div className="content">
-          {page === "Dashboard" && (
+          {initializing && <p role="status">Loading observations and checking model readiness…</p>}
+          {startupError && (
+            <div role="alert" className="notice danger">
+              {startupError}
+              <button className="btn-secondary" onClick={() => setReload((n) => n + 1)}>Retry</button>
+            </div>
+          )}
+          {!initializing && !startupError && page === "Dashboard" && (
             <DashboardView
               busy={busy}
               apiError={apiError}
@@ -396,29 +354,28 @@ export default function Home() {
               selectedHistoricalId={selectedHistoricalId}
               onChangeHistoricalId={(id) => {
                 setSelectedHistoricalId(id);
-                if (hasResults) setHasPendingChanges(true);
+                clearRun();
               }}
               activeHistoricalDetail={activeHistoricalDetail}
               selectedModel={selectedModel}
               onChangeSelectedModel={(m) => {
                 setSelectedModel(m);
-                if (hasResults) setHasPendingChanges(true);
+                clearRun();
               }}
               selectedHorizon={selectedHorizon}
               onChangeSelectedHorizon={setSelectedHorizon}
-              hasResults={hasResults}
-              hasPendingChanges={hasPendingChanges}
+              hasResults={result !== null}
               onRunPrediction={() => void runSimulationPrediction()}
               executedModel={executedModel}
               currentInput={currentInput}
-              modelComparison={modelComparison}
-              multiHorizon={multiHorizon}
-              trajectory={trajectory}
-              rainfallScenarios={rainfallScenarios}
+              modelComparison={result?.comparison ?? null}
+              multiHorizon={result?.horizons ?? null}
+              trajectory={result?.trajectory ?? null}
+              rainfallScenarios={result?.rain ?? null}
             />
           )}
 
-          {page === "Model Comparison" && (
+          {!initializing && !startupError && page === "Model Comparison" && (
             <ModelComparisonView
               benchmarks={benchmarks}
               activeModel={executedModel}
@@ -426,7 +383,7 @@ export default function Home() {
             />
           )}
 
-          {page === "Data & Configuration" && (
+          {!initializing && !startupError && page === "Data & Configuration" && (
             <DataConfigView
               busy={busy}
               physicalConfigs={physicalConfigs}
@@ -437,7 +394,7 @@ export default function Home() {
               selectedHistoricalId={selectedHistoricalId}
               onLoadHistoricalToSimulation={handleLoadHistoricalToSimulation}
               currentInput={currentInput}
-              activeInputLabel={executedHistoricalId}
+              activeInputLabel={activeHistoricalDetail?.id ?? ""}
             />
           )}
         </div>

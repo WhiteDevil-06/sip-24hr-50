@@ -49,3 +49,9 @@ This document tracks significant design choices, architectural decisions, and go
   - 10-100x faster package resolution and parallel wheel installation.
   - Clean non-blocking terminal execution on Windows.
   - Consistent dependency locking and virtual environment reproducibility across development sessions.
+
+## December 2026 audit remediation
+
+Reject incomplete histories, cadence gaps and missing consumed labels. Filling interval rainfall fabricated 42 mm in one gap. Requiring observed future rainfall only for the conditional experiment prevents weather-dependent selection for ordinary forecasts. Cache keys include data, scaler and preprocessing code. Existing checkpoints and historical results remain available. Future training scripts set seed 42. No training or phase approval occurred in this change.
+
+Keep the 35% upper threshold from the frozen API. Display scalar and trajectory endpoints separately and commit a complete prediction only for the current request. Use JSON scaling, weights-only model loading and per-capability startup checks.

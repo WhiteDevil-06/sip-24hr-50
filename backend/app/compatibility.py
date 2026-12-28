@@ -105,6 +105,8 @@ def validate_physical_configuration(
     trained SoilCast model contract.
     """
     issues: List[str] = []
+    if config_id is None and (sensors is None or sampling_interval_minutes is None or window_steps is None):
+        issues.append("Provide a known profile ID or the complete sensors, cadence and window length.")
 
     if config_id is not None and config_id != SUPPORTED_CONFIG_ID:
         preset = next((c for c in REFERENCE_UNSUPPORTED_CONFIGS if c["config_id"] == config_id), None)
@@ -137,6 +139,8 @@ def validate_physical_configuration(
         expected_map: Dict[str, dict] = {s["feature"]: s for s in SUPPORTED_SENSORS}
         provided_map: Dict[str, dict] = {s["feature"]: s for s in sensors}
 
+        if len(provided_map) != len(sensors):
+            issues.append("Sensor features must be unique.")
         missing = [f for f in expected_map if f not in provided_map]
         extra = [f for f in provided_map if f not in expected_map]
         if missing:
