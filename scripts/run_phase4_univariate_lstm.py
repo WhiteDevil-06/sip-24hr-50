@@ -84,7 +84,7 @@ def main():
     # 4. Standalone Inference Reload Verification
     print("\n[Step 4/5] Verifying standalone model artifact reloadability...")
     reload_model = SoilMoistureLSTM(input_size=1, hidden_size=64, num_layers=2, dropout=0.2)
-    reload_model.load_state_dict(torch.load(checkpoint_path, map_location="cpu"))
+    reload_model.load_state_dict(torch.load(checkpoint_path, map_location="cpu", weights_only=True))
     reload_model.eval()
 
     sample_input = torch.tensor(X_test_uni[:5], dtype=torch.float32)

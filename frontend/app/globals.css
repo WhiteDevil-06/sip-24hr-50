@@ -753,6 +753,21 @@ button:focus-visible, input:focus-visible, select:focus-visible {
   border-bottom: 0;
 }
 
+.data-table.compact {
+  font-size: 12px;
+}
+
+.data-table.compact th {
+  padding: 7px 6px;
+  font-size: 10.5px;
+  white-space: normal;
+  line-height: 1.25;
+}
+
+.data-table.compact td {
+  padding: 7px 6px;
+}
+
 /* Accordion / Details */
 .accordion {
   border: 1px solid var(--border);

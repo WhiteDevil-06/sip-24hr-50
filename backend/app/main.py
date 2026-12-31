@@ -9,8 +9,10 @@ Endpoints (per frozen API_CONTRACT.md):
   GET  /api/health            ← Phase 8 frontend health alias
 """
 
+from collections import defaultdict, deque
 import json
 import os
+import threading
 import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
@@ -90,8 +92,19 @@ from app.schemas import (
 )
 
 # ---------------------------------------------------------------------------
-# App + CORS
+# App + Security Middleware + CORS
 # ---------------------------------------------------------------------------
+
+_ENABLE_DOCS = os.getenv("SOILCAST_ENABLE_DOCS", "true").strip().lower() not in ("0", "false", "no")
+_rate_lock = threading.Lock()
+_rate_hits: dict[str, deque[float]] = defaultdict(deque)
+
+
+def reset_rate_limiter() -> None:
+    """Clear in-memory rate-limit counters (useful for isolated tests)."""
+    with _rate_lock:
+        _rate_hits.clear()
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -106,7 +119,60 @@ app = FastAPI(
     version="1.0.0",
     description="FastAPI inference service for the LSTM-based 24-hour soil moisture forecast.",
     lifespan=lifespan,
+    docs_url="/docs" if _ENABLE_DOCS else None,
+    redoc_url="/redoc" if _ENABLE_DOCS else None,
+    openapi_url="/openapi.json" if _ENABLE_DOCS else None,
 )
+
+
+@app.middleware("http")
+async def security_and_limits_middleware(request: Request, call_next):
+    # 1. Request body size limit (env-configurable, default 2 MiB)
+    max_body = int(os.getenv("SOILCAST_MAX_BODY_BYTES", "2097152"))
+    content_length = request.headers.get("content-length")
+    if content_length is not None:
+        try:
+            if int(content_length) > max_body:
+                return JSONResponse(status_code=413, content={"detail": "Request payload too large."})
+        except ValueError:
+            return JSONResponse(status_code=400, content={"detail": "Invalid Content-Length header."})
+    elif request.method in ("POST", "PUT", "PATCH"):
+        body = await request.body()
+        if len(body) > max_body:
+            return JSONResponse(status_code=413, content={"detail": "Request payload too large."})
+
+    # 2. Sliding-window per-IP rate limit for inference POST endpoints
+    limit_per_min = int(os.getenv("SOILCAST_RATE_LIMIT_PER_MIN", "120"))
+    if limit_per_min > 0 and request.method == "POST" and request.url.path.startswith("/api/v1/predict"):
+        client_ip = request.client.host if request.client else "unknown"
+        now = time.monotonic()
+        cutoff = now - 60.0
+        with _rate_lock:
+            bucket = _rate_hits[client_ip]
+            while bucket and bucket[0] <= cutoff:
+                bucket.popleft()
+            if len(bucket) >= limit_per_min:
+                retry_after = max(1, int(60 - (now - bucket[0])))
+                return JSONResponse(
+                    status_code=429,
+                    headers={"Retry-After": str(retry_after)},
+                    content={"detail": "Rate limit exceeded. Please retry shortly."},
+                )
+            bucket.append(now)
+
+    response = await call_next(request)
+
+    # 3. Defensive HTTP security headers
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    if request.url.path not in ("/docs", "/redoc", "/docs/oauth2-redirect"):
+        response.headers.setdefault("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+    if request.url.scheme == "https":
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    return response
+
 
 app.add_middleware(
     CORSMiddleware,
@@ -137,6 +203,8 @@ async def invalid_payload(request: Request, exc: RequestValidationError) -> JSON
         error["type"] != "timestamp_sequence" for error in errors
     ):
         status = 400
+    if not errors:
+        return JSONResponse(status_code=status, content={"detail": "Invalid request payload"})
     error = errors[0]
     location = ".".join(map(str, error["loc"]))
     return JSONResponse(status_code=status, content={"detail": f"{location}: {error['msg']}"})
@@ -315,7 +383,7 @@ def get_historical_sample(sample_id: str) -> HistoricalSampleDetail:
     if not match:
         raise HTTPException(
             status_code=404,
-            detail=f"Historical sample '{sample_id}' not found. Available IDs: {[s['id'] for s in samples]}",
+            detail="Historical sample not found.",
         )
     return HistoricalSampleDetail(**match)
 
@@ -365,7 +433,7 @@ def get_rolling_episode(episode_id: str) -> RollingEpisodeDetail:
     if not match:
         raise HTTPException(
             status_code=404,
-            detail=f"Rolling episode '{episode_id}' not found. Available: {[e['id'] for e in eps]}",
+            detail="Rolling episode not found.",
         )
     return RollingEpisodeDetail(**match)
 

@@ -100,7 +100,7 @@ export default function RainfallScenarioCard({
     const wa = selectedScenario.window_analysis;
     if (selectedHorizon === "24h") {
       return wa.threshold_crossed
-        ? `24h trajectory crosses < 18% MAD (min ${wa.min_predicted_sm.toFixed(2)}%${wa.estimated_crossing_hour ? ` at +${wa.estimated_crossing_hour}h` : ""}; ${wa.hours_below_threshold}/24h below threshold).`
+        ? `24h trajectory crosses < 18% MAD (min ${wa.min_predicted_sm.toFixed(2)}%${wa.estimated_crossing_hour !== null ? ` at +${wa.estimated_crossing_hour}h` : ""}; ${wa.hours_below_threshold}/24h below threshold).`
         : `24h trajectory remains ≥ 18% MAD (min ${wa.min_predicted_sm.toFixed(2)}%).`;
     }
     return horizonStatus.thresholdCrossed

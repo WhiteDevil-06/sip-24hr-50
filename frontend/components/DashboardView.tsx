@@ -154,16 +154,22 @@ export default function DashboardView(props: Props) {
         ? activeHistoricalDetail.actual_future_sm_50cm
         : null;
 
-    const end = Date.parse(currentInput.timestamps[95]);
-    for (let i = 0; i < 95; i++) {
-      points.push({
-        hour: (Date.parse(currentInput.timestamps[i]) - end) / 3600000,
-        observed50: sm50Arr[i],
-        trajectoryPred: null,
-        scalarEndpoint: null,
-        persistence: null,
-        actualGroundTruth: null,
-      });
+    const lastRaw = currentInput.timestamps.at(-1);
+    const end = lastRaw ? Date.parse(lastRaw) : NaN;
+    const histCount = Math.min(sm50Arr.length, currentInput.timestamps.length);
+    if (Number.isFinite(end)) {
+      for (let i = 0; i < histCount - 1; i++) {
+        const tsMs = Date.parse(currentInput.timestamps[i]);
+        if (!Number.isFinite(tsMs)) continue;
+        points.push({
+          hour: (tsMs - end) / 3600000,
+          observed50: sm50Arr[i],
+          trajectoryPred: null,
+          scalarEndpoint: null,
+          persistence: null,
+          actualGroundTruth: null,
+        });
+      }
     }
 
     points.push({
@@ -376,11 +382,17 @@ export default function DashboardView(props: Props) {
         <section className="card" role="region" aria-label="Prediction results placeholder">
           <div style={{ padding: "18px 8px", textAlign: "center" }}>
             <h3 className="card-title" style={{ marginBottom: "6px" }}>
-              {busy ? "Running Soil Moisture Prediction..." : "Ready to Run Simulation"}
+              {busy
+                ? "Running Soil Moisture Prediction..."
+                : !isCompatible
+                ? "Simulation Blocked"
+                : "Ready to Run Simulation"}
             </h3>
             <p className="card-sub" style={{ maxWidth: "560px", margin: "0 auto" }}>
               {busy
                 ? "Evaluating all seven forecast horizons and Rain-Conditioned GRU scenarios on the backend."
+                : !isCompatible
+                ? "Select a compatible 5-feature, 15-minute sensor profile in Data & Configuration to enable prediction."
                 : "Choose a historical IISc Berambadi episode and benchmark model above, then click RUN PREDICTION to generate forecasts across all seven horizons (+1 hour to +48 hours)."}
             </p>
           </div>

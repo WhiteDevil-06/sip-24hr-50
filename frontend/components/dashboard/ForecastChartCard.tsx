@@ -89,7 +89,7 @@ export default function ForecastChartCard({
 
       <div style={{ width: "100%", height: "320px", minWidth: 0 }}>
         <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={chartData} margin={{ top: 10, right: 18, left: 0, bottom: 4 }}>
+          <LineChart data={chartData} margin={{ top: 22, right: 24, left: 0, bottom: 4 }}>
             <CartesianGrid stroke="#e2e8f0" strokeDasharray="3 4" vertical={false} />
             <XAxis type="number" dataKey="hour" domain={[-24, selectedHorizon === "48h" ? 48 : 24]}
               ticks={selectedHorizon === "48h" ? [-24, -12, 0, 12, 24, 36, 48] : [-24, -12, 0, 12, 24]}
@@ -208,7 +208,7 @@ export default function ForecastChartCard({
             </span>
             <span style={{ display: "flex", gap: "16px", flexWrap: "wrap" }}>
               <span>Actual: <b>{activeHistoricalDetail.actual_future_sm_50cm.toFixed(2)}%</b></span>
-              <span>24h endpoint: <b>{predictedSM.toFixed(2)}%</b></span>
+              <span>24h scalar forecast: <b>{predictedSM.toFixed(2)}%</b></span>
               <span>|Error|: <b>{Math.abs(activeHistoricalDetail.actual_future_sm_50cm - predictedSM).toFixed(2)} pp</b></span>
             </span>
           </div>

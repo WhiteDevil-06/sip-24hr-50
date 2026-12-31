@@ -59,6 +59,7 @@ def main():
         port=args.port,
         reload=args.reload,
         log_level="info",
+        server_header=False,
     )
 
 if __name__ == "__main__":

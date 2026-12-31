@@ -67,7 +67,7 @@ def main():
         num_layers=2,
         dropout=0.2,
     )
-    model.load_state_dict(torch.load(model_dir / "best_model.pt", map_location="cpu"))
+    model.load_state_dict(torch.load(model_dir / "best_model.pt", map_location="cpu", weights_only=True))
     model.eval()
     print("  [OK] Model successfully loaded into memory in EVAL mode.")
 
