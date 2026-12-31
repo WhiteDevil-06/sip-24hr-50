@@ -86,6 +86,8 @@ export default function Home() {
   } | null>(null);
 
   const request = useRef(0);
+  const selectedIdRef = useRef(selectedHistoricalId);
+  selectedIdRef.current = selectedHistoricalId;
   const isCompatible = configValidation?.compatible === true &&
     configValidation.config_id === selectedConfigId && !initializing && !startupError;
   const activeHistoricalDetail = result?.episode ?? preview;
@@ -184,11 +186,14 @@ export default function Home() {
         if (!healthy) throw new Error("The forecast service is offline or a model is unavailable.");
         if (!cfg || !records) throw new Error("Configuration or benchmark data unavailable.");
         if (!samples.length) throw new Error("No historical episodes are available.");
-        const first = await fetchHistoricalSample(samples[0].id);
+        const keepId = samples.some((s) => s.id === selectedIdRef.current)
+          ? selectedIdRef.current
+          : samples[0].id;
+        const selected = await fetchHistoricalSample(keepId);
         if (stale) return;
-        if (!first) throw new Error("Observation preview unavailable.");
-        setPreview(first);
-        setSelectedHistoricalId((prev) => samples.some((s) => s.id === prev) ? prev : first.id);
+        if (!selected) throw new Error("Observation preview unavailable.");
+        setPreview(selected);
+        setSelectedHistoricalId(selected.id);
         setHistoricalSamples(samples);
         setPhysicalConfigs(cfg);
         setConfigValidation(validation);

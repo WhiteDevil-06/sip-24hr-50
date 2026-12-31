@@ -141,7 +141,7 @@ def main():
         num_layers=2,
         dropout=0.2,
     )
-    eval_model.load_state_dict(torch.load(checkpoint_path, map_location="cpu"))
+    eval_model.load_state_dict(torch.load(checkpoint_path, map_location="cpu", weights_only=True))
     eval_model.eval()
 
     sample_input = torch.tensor(X_test[:10], dtype=torch.float32)

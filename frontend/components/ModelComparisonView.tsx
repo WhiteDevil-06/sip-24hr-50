@@ -284,13 +284,13 @@ export default function ModelComparisonView({
           </div>
 
           <div className="table-wrap">
-            <table className="data-table">
+            <table className="data-table compact">
               <thead>
                 <tr>
                   <th rowSpan={2}>Model</th>
                   <th colSpan={3} className="th-group">Forecast Accuracy (% VWC)</th>
                   <th colSpan={6} className="th-group">Irrigation Decision (&lt; 18.0% VWC)</th>
-                  <th rowSpan={2}>Simulate</th>
+                  <th rowSpan={2}>Run</th>
                 </tr>
                 <tr>
                   <th>MAE</th>
@@ -299,8 +299,8 @@ export default function ModelComparisonView({
                   <th>Precision</th>
                   <th>Recall</th>
                   <th>F1-score</th>
-                  <th>False Positives</th>
-                  <th>False Negatives</th>
+                  <th>FP</th>
+                  <th>FN</th>
                   <th>Onset Recall</th>
                 </tr>
               </thead>
@@ -312,12 +312,12 @@ export default function ModelComparisonView({
                   return (
                     <tr key={key} style={isSelected ? { background: "var(--primary-soft)" } : undefined}>
                       <td><b>{m.display_name}</b></td>
-                      <td>{m.test_metrics.mae}</td>
-                      <td style={{ fontWeight: 700, color: "var(--primary-hover)" }}>{m.test_metrics.rmse}</td>
-                      <td>{m.test_metrics.r2}</td>
-                      <td>{dm.precision}</td>
-                      <td>{dm.recall}</td>
-                      <td><b>{dm.f1_score}</b></td>
+                      <td>{m.test_metrics.mae.toFixed(4)}</td>
+                      <td style={{ fontWeight: 700, color: "var(--primary-hover)" }}>{m.test_metrics.rmse.toFixed(4)}</td>
+                      <td>{m.test_metrics.r2.toFixed(4)}</td>
+                      <td>{dm.precision.toFixed(4)}</td>
+                      <td>{dm.recall.toFixed(4)}</td>
+                      <td><b>{dm.f1_score.toFixed(4)}</b></td>
                       <td>{dm.fp_false_alerts.toLocaleString()}</td>
                       <td>{dm.fn_missed_irrigation.toLocaleString()}</td>
                       <td>{(dm.onset_crossing_recall * 100).toFixed(2)}%</td>
@@ -325,10 +325,10 @@ export default function ModelComparisonView({
                         <button
                           type="button"
                           className={isSelected ? "btn-primary" : "btn-secondary"}
-                          style={{ padding: "5px 10px", fontSize: "11.5px" }}
+                          style={{ padding: "4px 8px", fontSize: "11px", whiteSpace: "nowrap" }}
                           onClick={() => onUseModelOnDashboard(key)}
                         >
-                          {isSelected ? "Active" : "Run"} <ArrowRight size={12} />
+                          {isSelected ? "Active" : "Run"} <ArrowRight size={11} />
                         </button>
                       </td>
                     </tr>
@@ -443,7 +443,7 @@ export default function ModelComparisonView({
             </div>
           ) : (
             <div className="table-wrap">
-              <table className="data-table">
+              <table className="data-table compact">
                 <thead>
                   <tr>
                     <th>Model</th>
@@ -458,9 +458,10 @@ export default function ModelComparisonView({
                     return (
                       <tr key={key}>
                         <td><b>{m.display_name}</b></td>
-                        {benchMulti.horizons.map((h) => (
-                          <td key={h.label}>{m.horizons[h.label]?.[mhMetric]}</td>
-                        ))}
+                        {benchMulti.horizons.map((h) => {
+                          const v = m.horizons[h.label]?.[mhMetric];
+                          return <td key={h.label}>{typeof v === "number" ? v.toFixed(4) : "—"}</td>;
+                        })}
                       </tr>
                     );
                   })}
@@ -488,17 +489,26 @@ export default function ModelComparisonView({
           </div>
 
           <div className="table-wrap">
-            <table className="data-table">
+            <table className="data-table compact">
               <thead>
                 <tr>
                   <th>Decision Formulation</th>
                   <th>Precision</th>
                   <th>Recall</th>
                   <th>F1-score</th>
-                  <th>Balanced Accuracy</th>
-                  <th>False Positives (FP)</th>
-                  <th>False Negatives (FN)</th>
-                  <th>Onset Recall (N = 11,152)</th>
+                  <th>Balanced Acc.</th>
+                  <th>FP</th>
+                  <th>FN</th>
+                  <th>
+                    {(() => {
+                      const total = Object.values(benchDecision.approaches)
+                        .map((a) => a?.window_decision_metrics?.onset_crossings_total)
+                        .find((n): n is number => typeof n === "number");
+                      return total !== undefined
+                        ? `Onset Recall (N=${total.toLocaleString("en-US")})`
+                        : "Onset Recall";
+                    })()}
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -515,9 +525,9 @@ export default function ModelComparisonView({
                   return (
                     <tr key={key}>
                       <td><b>{display}</b></td>
-                      <td>{dm.precision}</td>
-                      <td>{dm.recall}</td>
-                      <td style={{ fontWeight: 700, color: "var(--primary-hover)" }}>{dm.f1_score}</td>
+                      <td>{dm.precision.toFixed(4)}</td>
+                      <td>{dm.recall.toFixed(4)}</td>
+                      <td style={{ fontWeight: 700, color: "var(--primary-hover)" }}>{dm.f1_score.toFixed(4)}</td>
                       <td>{balAcc !== null ? balAcc.toFixed(4) : "—"}</td>
                       <td>{dm.fp_false_alerts.toLocaleString()}</td>
                       <td>{dm.fn_missed_events.toLocaleString()}</td>

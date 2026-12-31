@@ -56,10 +56,12 @@ export default function DataConfigView({
     const rows = [];
     for (let i = 0; i < currentInput.timestamps.length; i++) {
       const rawTs = currentInput.timestamps[i];
-      const parsed = new Date(rawTs);
-      const timeStr = isNaN(parsed.getTime())
-        ? rawTs.slice(11, 16) || rawTs
-        : parsed.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+      const hasZone = /[zZ]|[+-]\d{2}:\d{2}$/.test(rawTs);
+      const parsed = hasZone ? new Date(rawTs) : null;
+      const timeStr =
+        parsed && !isNaN(parsed.getTime())
+          ? parsed.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })
+          : rawTs.slice(11, 16) || rawTs;
       rows.push({
         step: i + 1,
         time: timeStr,
@@ -100,21 +102,29 @@ export default function DataConfigView({
     setTablePage(1);
   }, [searchQuery, activeInputLabel]);
 
+  function csvCell(value: string | number): string {
+    const raw = String(value);
+    const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+    return `"${safe.replace(/"/g, '""')}"`;
+  }
+
   function exportCsv() {
     if (!allRows.length) return;
     const header =
       "Step,Time,Full_Timestamp,SM_50cm_Percent,SM_5cm_Percent,Temp_50cm_C,Temp_5cm_C,Precipitation_mm\n";
     const body = allRows
-      .map(
-        (r) =>
-          `${r.step},${r.time},${r.fullTs},${r.sm50},${r.sm5},${r.temp50},${r.temp5},${r.rain}`
+      .map((r) =>
+        [r.step, r.time, r.fullTs, r.sm50, r.sm5, r.temp50, r.temp5, r.rain]
+          .map(csvCell)
+          .join(",")
       )
       .join("\n");
+    const safeLabel = (activeInputLabel || "window").replace(/[^a-zA-Z0-9_-]/g, "_");
     const blob = new Blob([header + body], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `soilcast-${activeInputLabel}-96steps.csv`;
+    a.download = `soilcast-${safeLabel}-96steps.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }

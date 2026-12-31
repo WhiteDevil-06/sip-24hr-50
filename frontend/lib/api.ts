@@ -376,6 +376,7 @@ export interface DecisionMetrics {
   fn_missed_events?: number;
   fn_missed_irrigation?: number;
   f1_score: number;
+  onset_crossings_total?: number;
   onset_crossing_recall: number;
 }
 

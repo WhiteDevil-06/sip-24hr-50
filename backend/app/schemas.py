@@ -33,8 +33,12 @@ def validate_features(values: dict[str, list[float]], size: int) -> None:
                 raise ValueError(f"{key} must be between 0 and 100 percent VWC")
             if key == "Precipitation" and value < 0:
                 raise ValueError("Rainfall cannot be negative")
+            if key == "Precipitation" and value > 500:
+                raise ValueError("Rainfall exceeds plausible 15-minute sensor range (max 500 mm)")
             if key.startswith("Temp_") and value < -273.15:
                 raise ValueError("Temperature below absolute zero")
+            if key.startswith("Temp_") and not -50 <= value <= 80:
+                raise ValueError(f"{key} must be between -50 and 80 degC")
             if abs(value) > 3.4e38:
                 raise ValueError("Reading exceeds the model numeric range")
 
@@ -42,7 +46,7 @@ def validate_features(values: dict[str, list[float]], size: int) -> None:
 class PredictRequest(BaseModel):
     """Require exactly 96 complete observations at quarter-hour intervals."""
     model_config = ConfigDict(extra="forbid")
-    config_id: str | None = None
+    config_id: str | None = Field(default=None, max_length=128)
     timestamps: List[str] = Field(min_length=WINDOW_SIZE, max_length=WINDOW_SIZE)
     features: dict[str, List[Reading]]
 
@@ -53,6 +57,9 @@ class PredictRequest(BaseModel):
             parsed = [datetime.fromisoformat(ts) for ts in values]
             if any(len(ts) < 16 for ts in values):
                 raise ValueError("Missing time of day")
+            offsets = {dt.utcoffset() for dt in parsed}
+            if len(offsets) > 1:
+                raise ValueError("Inconsistent timezone offsets")
             if any(b - a != timedelta(minutes=STEP_MINUTES)
                    for a, b in zip(parsed, parsed[1:])):
                 raise ValueError("Incorrect cadence")
@@ -192,23 +199,24 @@ class RollingEpisodeDetail(RollingEpisodeSummary):
 
 
 class RollingStepRecord(BaseModel):
-    model_config = ConfigDict(allow_inf_nan=False)
-    step_index: int
-    input_window_end: str
-    forecast_timestamp: str
-    current_sm_50cm: float
-    predicted_sm_50cm: float
-    predicted_change_24h: float
-    delta_from_previous_prediction: float | None = None
-    rain_last_window_mm: float
+    model_config = ConfigDict(allow_inf_nan=False, extra="forbid")
+    step_index: int = Field(ge=0)
+    input_window_end: str = Field(max_length=64)
+    forecast_timestamp: str = Field(max_length=64)
+    current_sm_50cm: float = Field(ge=0.0, le=100.0)
+    predicted_sm_50cm: float = Field(ge=-100.0, le=200.0)
+    predicted_change_24h: float = Field(ge=-200.0, le=200.0)
+    delta_from_previous_prediction: float | None = Field(default=None, ge=-300.0, le=300.0)
+    rain_last_window_mm: float = Field(ge=0.0, le=48000.0)
     irrigation_advisory: IrrigationAdvisory
 
 
 class RollingStepRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     current_window: PredictRequest
-    new_timestamps: List[str]
+    new_timestamps: List[str] = Field(min_length=1, max_length=WINDOW_SIZE)
     new_features: dict[str, List[Reading]]
-    previous_history: List[RollingStepRecord] = Field(default_factory=list)
+    previous_history: List[RollingStepRecord] = Field(default_factory=list, max_length=WINDOW_SIZE)
 
     @model_validator(mode="after")
     def validate_incoming(self):
@@ -231,10 +239,10 @@ class RollingStepResponse(BaseModel):
 
 class SensorSpec(BaseModel):
     model_config = ConfigDict(strict=True)
-    feature: str
-    role: str = ""
+    feature: str = Field(max_length=128)
+    role: str = Field(default="", max_length=256)
     depth_cm: int
-    unit: str
+    unit: str = Field(max_length=64)
 
 
 class PhysicalConfigSpec(BaseModel):
@@ -255,10 +263,10 @@ class PhysicalConfigsResponse(BaseModel):
 
 class ValidateConfigRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    config_id: str | None = None
+    config_id: str | None = Field(default=None, max_length=128)
     sampling_interval_minutes: int | None = None
     window_steps: int | None = None
-    sensors: List[SensorSpec] | None = None
+    sensors: List[SensorSpec] | None = Field(default=None, max_length=32)
 
 
 class ValidateConfigResponse(BaseModel):

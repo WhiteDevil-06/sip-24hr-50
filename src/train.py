@@ -158,7 +158,7 @@ def train_lstm_model(
             break
 
     # Reload best weights
-    model.load_state_dict(torch.load(checkpoint_path, map_location=device))
+    model.load_state_dict(torch.load(checkpoint_path, map_location=device, weights_only=True))
     print(f"Loaded best checkpoint with Validation MSE = {best_val_loss:.6f}", flush=True)
     return history
 

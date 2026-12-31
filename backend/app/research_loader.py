@@ -131,14 +131,25 @@ def get_rain_conditioned_gru() -> SoilMoistureRainConditionedGRU:
     return _cache["phase4_rain_gru"]
 
 
+_benchmark_cache: Dict[str, tuple[tuple[int, int], Optional[dict]]] = {}
+
+
 def load_research_benchmarks() -> Dict[str, Any]:
     """Reads empirical results.json artifacts from Phases 1-4 (no hardcoded metrics)."""
     def read_json(rel: str) -> Optional[dict]:
         p = EXPERIMENTS_DIR / rel
         if not p.exists():
+            _benchmark_cache.pop(rel, None)
             return None
+        stat = p.stat()
+        sig = (stat.st_mtime_ns, stat.st_size)
+        cached = _benchmark_cache.get(rel)
+        if cached is not None and cached[0] == sig:
+            return cached[1]
         with open(p, "r", encoding="utf-8") as f:
-            return json.load(f)
+            data = json.load(f)
+        _benchmark_cache[rel] = (sig, data)
+        return data
 
     return {
         "phase1_model_comparison": read_json("model_comparison/results.json"),
