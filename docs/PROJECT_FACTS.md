@@ -1,7 +1,10 @@
 # Verified Project Facts & Technical Reference
 ## Deep Learning-Based Soil Moisture Prediction for Smart Irrigation
 
-This document is the authoritative, evidence-backed reference sheet of all empirically verified facts, parameters, evaluation benchmarks, and artifact specifications across the repository.
+> [!NOTE]
+> **Historical Snapshot:** This document was written prior to the December 2026 audit remediation (`0b8d5c4`) and security/UI hardening (`3726111`). Some values (for example, `optimal_range_max_vwc`, parameter count, API route list, and test count) have been superseded. For current authoritative facts, see [README.md](../README.md), [model_metadata.json](../models/model_metadata.json), [observed_metrics.json](observed_metrics.json), and [VALIDATION.md](VALIDATION.md).
+
+This document is the archived reference sheet of empirically verified facts, parameters, evaluation benchmarks, and artifact specifications from the initial release.
 
 ---
 

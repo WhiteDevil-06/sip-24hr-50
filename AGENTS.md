@@ -27,10 +27,10 @@ Every agent or developer beginning a session in this repository **MUST** read in
 
 ## 3. Strict Ownership Boundaries
 - **Project Lead (You / Me):** Owns AI/ML learning, data preprocessing, baseline, LSTM training, evaluation, model handoff artifact, and educational study documentation (**Phases 0 through 5 — COMPLETED**).
-- **Ram Charan (Website Developer):** Owns Next.js + Tailwind CSS + Recharts dashboard (**Phase 7 — Built in external repo, to be imported & tested**). Consumes approved API contract. Must never invent model outputs or metrics.
-- **Rahul (Backend, Integration & Final Validation Developer):** Owns FastAPI inference service, frontend-backend integration, and final demonstration (**Phases 6, 8, 9**). Loads saved trained model artifact without retraining. Strictly prohibited from retraining, altering architecture, or inventing predictions.
+- **Ram Charan (Website Developer):** Owns Next.js + Tailwind CSS + Recharts dashboard (**Phase 7 — APPROVED COMPLETE**). Consumes approved API contract. Must never invent model outputs or metrics.
+- **Rahul (Backend, Integration & Final Validation Developer):** Owns FastAPI inference service, frontend-backend integration, and final demonstration (**Phases 6, 8, 9 — APPROVED COMPLETE**). Loads saved trained model artifact without retraining. Strictly prohibited from retraining, altering architecture, or inventing predictions.
 
 ## 4. Phase Gate Protocol
 - Never proceed past a phase boundary without explicit human approval from the Project Lead.
-- Current active phase: **Phase 6 (Backend & Model Serving)**.
-- Phases 0 through 5 are completed and verified with empirical benchmarks and automated tests.
+- Current status: **All phases (0 through 9) APPROVED COMPLETE** as of 2026-12-31 (`main` commit `3726111` verified; see `docs/VALIDATION.md`).
+- Any new post-Phase-9 work requires explicit scope approval from the Project Lead.

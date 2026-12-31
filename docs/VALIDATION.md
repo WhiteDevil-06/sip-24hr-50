@@ -2,6 +2,25 @@
 
 This document logs all verification checks, commands executed, and empirical test results throughout the project.
 
+## 2026-12-31 | Security hardening, validation, UI fixes, and Phase 9 sign-off
+
+Linux (Ubuntu 24.04), Python 3.12.16, Node 22.23.5, commit `3726111` (merge of `fix/security-validation-and-ui-hardening` `24ed574`). Procedural checks assisted by automated test runners and SAST/dependency scanners. **All Phases 0–9 approved complete by the Project Lead on 2026-12-31.**
+
+- [x] **Model handoff:** `.venv/bin/python scripts/verify_handoff.py` exited `0` (all required artifacts present, mock inference finite: `16.35% → 17.01%`).
+- [x] **Backend & ML tests:** `.venv/bin/python -m pytest tests -v` — **`97 passed` in `15.42s`** (includes 13 new security/hardening regression tests in `tests/test_security_hardening.py`).
+- [x] **Security & dependency scans:**
+  - `uvx bandit -r backend/ src/ scripts/ -ll -q -f txt` — **0 Medium / 0 High** (all 4 `torch.load` calls in training/verification scripts updated to `weights_only=True`).
+  - `npm audit` — **0 vulnerabilities** (prod + dev).
+  - `uvx pip-audit --path .venv/lib/python3.12/site-packages` — **0 known vulnerabilities** (`torch==2.16.0+cpu` skipped because `+cpu` local tag is not on PyPI).
+  - Tracked secret scan (`git grep` + `test_no_hardcoded_secrets`) — **PASS**.
+- [x] **Live API & header verification:** FastAPI (`:8000`) verified across all 19 routes (`server` header removed; security headers present; HSTS HTTPS-only; body-size cap `413` and rate limit `429` verified in pytest; `Temp_5cm=1000`, `Precipitation=1e30`, mixed TZ offsets, oversized `config_id`, forged/unbounded rolling history, and static `404`s all verified). Next.js (`:3000`) verified (`X-Powered-By` removed; security headers present).
+- [x] **Frontend checks & Playwright E2E:** `npm run lint && npm run typecheck && npm run build && npm test` — **0 warnings, 0 TS errors, production build succeeded, `5 passed` in `35.1s`** on Chromium (`:3137` / `:8137`).
+- [x] **Live browser QA (`1280×712`):** `Model Comparison` tables fit cleanly with `Onset Recall (N=11,152)` visible and 4-decimal formatting, `+48h` chart label unclipped, `"24h scalar forecast:"` clarified, `HIST-004-WETTING` preview preserved across profile switches, `"Simulation Blocked"` placeholder verified, and 0 console errors.
+- [ ] **Raw dataset check (`scripts/verify_observed.py --raw-dir data/raw`):** **BLOCKED** in this clone because `data/raw/` contains only `.gitkeep` (annual CSVs are git-ignored; last verified locally on Windows on 2026-12-28 below).
+- [ ] **Postman / Newman CLI:** **NOT RUN** (CLI not installed in this VM; API collection checks executed via Python HTTP probe and `curl`).
+
+---
+
 ## 2026-12-28 | Local audit and verification
 
 Windows, Python 3.13.11 and Node 22.16.0. These are procedural self-reviews. The Phase 6 gate remains open pending Project Lead review.

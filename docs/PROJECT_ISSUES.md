@@ -1,7 +1,10 @@
 # Project Technical Issues & Discrepancy Log
 ## Deep Learning-Based Soil Moisture Prediction for Smart Irrigation
 
-This document details all technical discrepancies, bottlenecks, architectural limitations, and documentation inconsistencies identified during the comprehensive system audit.
+> [!NOTE]
+> **Historical Snapshot:** This log predates the December 2026 audit remediation (`0b8d5c4`) and security/validation hardening (`3726111`). Several entries below (such as `/api/forecast` synthetic fallback, `optimal_range_max_vwc` mismatch, `rglob` traversal in `test_final_validation.py`, and Phase 9 approval status) have since been resolved. See [README.md](../README.md), [VALIDATION.md](VALIDATION.md), and [PROJECT_STATE.md](../.agent/PROJECT_STATE.md) for current status.
+
+This document details the technical discrepancies, bottlenecks, architectural limitations, and documentation inconsistencies identified during the earlier system audit.
 
 ---
 

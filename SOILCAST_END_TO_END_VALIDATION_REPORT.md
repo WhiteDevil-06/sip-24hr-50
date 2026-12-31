@@ -1,5 +1,8 @@
 # SOILCAST — END-TO-END PROJECT EXECUTION, RESEARCH OBJECTIVE VALIDATION & GAP ANALYSIS REPORT
 
+> [!NOTE]
+> **Historical Snapshot:** This report reflects an earlier Windows audit prior to the December 2026 data-validation remediation (`0b8d5c4`) and security/UI hardening (`3726111`). For current routes, complete-observation benchmarks, and test results, see [README.md](README.md), [docs/observed_metrics.json](docs/observed_metrics.json), and [docs/VALIDATION.md](docs/VALIDATION.md).
+
 **Project Title:** Deep Learning-Based Soil Moisture Prediction for Smart Irrigation  
 **Application Name:** SoilCast  
 **Repository Working Directory:** `c:\Users\raksh\ANN`  
